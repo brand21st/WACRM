@@ -351,6 +351,12 @@ export interface Message {
   created_at: string;
   reply_to_message_id?: string;
   /**
+   * WhatsApp Business app coexistence (migration 117):
+   * 'business_app' = sent by the merchant from the phone app;
+   * 'history_import' = imported chat history. Null otherwise.
+   */
+  sent_via?: 'business_app' | 'history_import' | null;
+  /**
    * Only set when `content_type === 'interactive'` — the stable id of
    * the button or list row the customer tapped. The Flows engine uses
    * this to route the next node; the inbox bubble uses it as a styling

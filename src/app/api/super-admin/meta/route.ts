@@ -21,7 +21,9 @@ async function metaPayload(
   const [{ data, error }, creds] = await Promise.all([
     admin
       .from('platform_meta_settings')
-      .select('facebook_app_id, facebook_login_config_id, facebook_app_secret')
+      .select(
+        'facebook_app_id, facebook_login_config_id, facebook_app_secret, whatsapp_signup_config_id',
+      )
       .eq('id', 1)
       .maybeSingle(),
     resolveFacebookLoginConfig(),
@@ -30,6 +32,7 @@ async function metaPayload(
   return {
     facebook_app_id: data?.facebook_app_id ?? '',
     facebook_login_config_id: data?.facebook_login_config_id ?? '',
+    whatsapp_signup_config_id: data?.whatsapp_signup_config_id ?? '',
     has_facebook_app_secret: Boolean(data?.facebook_app_secret),
     configured: creds.configured,
     source: creds.source,
@@ -84,6 +87,23 @@ export async function PUT(request: Request) {
         patch.facebook_login_config_id = configId
       } else {
         return bad('Invalid facebook_login_config_id')
+      }
+    }
+
+    if ('whatsapp_signup_config_id' in body) {
+      if (
+        body.whatsapp_signup_config_id === null ||
+        body.whatsapp_signup_config_id === ''
+      ) {
+        patch.whatsapp_signup_config_id = null
+      } else if (typeof body.whatsapp_signup_config_id === 'string') {
+        const configId = body.whatsapp_signup_config_id.trim()
+        if (!isFacebookLoginConfigId(configId)) {
+          return bad('WhatsApp Embedded Signup configuration ID looks invalid')
+        }
+        patch.whatsapp_signup_config_id = configId
+      } else {
+        return bad('Invalid whatsapp_signup_config_id')
       }
     }
 

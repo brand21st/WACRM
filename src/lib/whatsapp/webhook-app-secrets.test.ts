@@ -20,15 +20,29 @@ describe('getWebhookAppSecrets', () => {
   beforeEach(() => {
     invalidateWebhookAppSecretsCache()
     vi.stubEnv('META_APP_SECRET', 'platform-secret')
-    mockFrom.mockReturnValue({
-      select: () => ({
-        not: () =>
-          Promise.resolve({
-            data: [{ meta_app_secret: 'enc-tenant' }],
-            error: null,
-          }),
-      }),
-    })
+    mockFrom.mockImplementation((table: string) =>
+      table === 'platform_meta_settings'
+        ? {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: () =>
+                  Promise.resolve({
+                    data: { facebook_app_secret: 'enc-platform-db' },
+                    error: null,
+                  }),
+              }),
+            }),
+          }
+        : {
+            select: () => ({
+              not: () =>
+                Promise.resolve({
+                  data: [{ meta_app_secret: 'enc-tenant' }],
+                  error: null,
+                }),
+            }),
+          },
+    )
   })
 
   afterEach(() => {
@@ -43,9 +57,15 @@ describe('getWebhookAppSecrets', () => {
     expect(secrets).toContain('decrypted:enc-tenant')
   })
 
+  it('includes the Super Admin platform app secret used by Embedded Signup', async () => {
+    const secrets = await getWebhookAppSecrets()
+    expect(secrets).toContain('decrypted:enc-platform-db')
+  })
+
   it('returns cached secrets within the TTL', async () => {
     await getWebhookAppSecrets()
     await getWebhookAppSecrets()
-    expect(mockFrom).toHaveBeenCalledTimes(2)
+    // platform_meta_settings + whatsapp_config + meta_page_connections
+    expect(mockFrom).toHaveBeenCalledTimes(3)
   })
 })

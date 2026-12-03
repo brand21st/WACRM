@@ -14,6 +14,7 @@ import type {
   AiBehaviorOptimizationJob,
   ConversationAnalyzeJob,
   KnowledgeScrapeJob,
+  WhatsAppHistoryImportJob,
 } from '@/lib/queue/jobs';
 import {
   accountRunJobOptions,
@@ -35,6 +36,7 @@ type QueueMap = {
   aiRecommendationIntelligence: Queue;
   aiSalesPatternEffectiveness: Queue;
   aiBehaviorOptimization: Queue;
+  whatsappHistoryImport: Queue;
 };
 
 let queues: QueueMap | null = null;
@@ -76,6 +78,7 @@ function getQueues(): QueueMap | null {
       opts
     ),
     aiBehaviorOptimization: new Queue(QUEUE_NAMES.aiBehaviorOptimization, opts),
+    whatsappHistoryImport: new Queue(QUEUE_NAMES.whatsappHistoryImport, opts),
   };
   return queues;
 }
@@ -181,6 +184,22 @@ export async function enqueueCatalogMetaSync(
     QUEUE_NAMES.catalogMetaSync,
     data,
     data.outboxId
+  );
+}
+
+/**
+ * Enqueue one WhatsApp Business app history chunk. jobId = chunkId, so a
+ * replayed enqueue for the same chunk is a no-op. Returns false when Redis
+ * is unset — the webhook then imports inline.
+ */
+export async function enqueueWhatsAppHistoryImport(
+  data: WhatsAppHistoryImportJob
+): Promise<boolean> {
+  return addJob(
+    getQueues()?.whatsappHistoryImport,
+    QUEUE_NAMES.whatsappHistoryImport,
+    data,
+    `history-${data.chunkId}`
   );
 }
 

@@ -43,6 +43,7 @@ type GooglePayload = {
 type MetaPayload = {
   facebook_app_id: string;
   facebook_login_config_id: string;
+  whatsapp_signup_config_id?: string;
   has_facebook_app_secret: boolean;
   configured: boolean;
   source: Source;
@@ -74,6 +75,7 @@ export default function SuperAdminSettingsPage() {
   const [metaPayload, setMetaPayload] = useState<MetaPayload | null>(null);
   const [metaAppId, setMetaAppId] = useState("");
   const [metaConfigId, setMetaConfigId] = useState("");
+  const [waSignupConfigId, setWaSignupConfigId] = useState("");
   const [metaSecret, setMetaSecret] = useState("");
   const [metaSecretEdited, setMetaSecretEdited] = useState(false);
   const [clearMetaSecret, setClearMetaSecret] = useState(false);
@@ -141,6 +143,7 @@ export default function SuperAdminSettingsPage() {
     setMetaPayload(d);
     setMetaAppId(d.facebook_app_id ?? "");
     setMetaConfigId(d.facebook_login_config_id ?? "");
+    setWaSignupConfigId(d.whatsapp_signup_config_id ?? "");
     setMetaSecret("");
     setMetaSecretEdited(false);
     setClearMetaSecret(false);
@@ -268,6 +271,7 @@ export default function SuperAdminSettingsPage() {
         body: JSON.stringify({
           facebook_app_id: metaAppId,
           facebook_login_config_id: metaConfigId,
+          whatsapp_signup_config_id: waSignupConfigId,
           facebook_app_secret: clearMetaSecret
             ? null
             : metaSecretEdited
@@ -567,6 +571,22 @@ export default function SuperAdminSettingsPage() {
                 placeholder=""
                 autoComplete="off"
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="meta-wa-signup-config-id">
+                {t("metaWhatsAppSignupConfigId")}
+              </Label>
+              <Input
+                id="meta-wa-signup-config-id"
+                value={waSignupConfigId}
+                onChange={(e) => setWaSignupConfigId(e.target.value)}
+                placeholder=""
+                autoComplete="off"
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("metaWhatsAppSignupConfigHint")}
+              </p>
             </div>
 
             <SecretField

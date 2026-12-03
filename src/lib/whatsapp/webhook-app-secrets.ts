@@ -33,6 +33,27 @@ export async function getWebhookAppSecrets(): Promise<string[]> {
   if (envSecret) secrets.add(envSecret)
 
   try {
+    // Platform app saved in Super Admin. Embedded Signup / coexistence
+    // numbers are subscribed through this app, so its webhooks are
+    // signed with this secret even when META_APP_SECRET is unset.
+    const { data: platform } = await supabaseAdmin()
+      .from('platform_meta_settings')
+      .select('facebook_app_secret')
+      .eq('id', 1)
+      .maybeSingle()
+    if (platform?.facebook_app_secret) {
+      try {
+        const decrypted = decrypt(platform.facebook_app_secret)
+        if (decrypted) secrets.add(decrypted)
+      } catch {
+        // Wrong key — env secret and tenant secrets still apply.
+      }
+    }
+  } catch (err) {
+    console.warn('[webhook] platform app-secret lookup failed:', err)
+  }
+
+  try {
     const { data, error } = await supabaseAdmin()
       .from('whatsapp_config')
       .select('meta_app_secret')

@@ -34,6 +34,10 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { handleCallsWebhook } from '@/lib/whatsapp/call-webhook'
+import {
+  handleCoexistenceWebhookChange,
+  isCoexistenceWebhookField,
+} from '@/lib/whatsapp/coexistence/webhooks'
 import { dispatchInboundFanout } from '@/lib/inbox/inbound-fanout'
 
 // The `after()` callback in POST runs within this route's max duration.
@@ -328,6 +332,21 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       if (change.field === 'calls') {
         await handleCallsWebhook(change.value, supabaseAdmin())
+        continue
+      }
+
+      // WhatsApp Business app coexistence: echoes of messages sent from
+      // the phone app, address-book sync, chat history, and partner
+      // connect/disconnect lifecycle.
+      if (isCoexistenceWebhookField(change.field)) {
+        await handleCoexistenceWebhookChange({
+          db: supabaseAdmin(),
+          field: change.field,
+          value: change.value as unknown,
+          entryId: entry.id,
+        }).catch((err) =>
+          console.error('[webhook] coexistence handler failed:', change.field, err),
+        )
         continue
       }
 

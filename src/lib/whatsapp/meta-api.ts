@@ -251,6 +251,90 @@ export async function subscribeWabaToApp(
   }
 }
 
+// ============================================================
+// WhatsApp Business app coexistence
+// ============================================================
+
+/**
+ * Coexistence (SMB App Data) endpoints are newer than the default
+ * Graph version used above, so they pin their own version.
+ */
+const COEXISTENCE_API_BASE = 'https://graph.facebook.com/v23.0'
+
+export type SmbAppDataSyncType = 'smb_app_state_sync' | 'history'
+
+export interface RequestSmbAppDataArgs {
+  phoneNumberId: string
+  accessToken: string
+  syncType: SmbAppDataSyncType
+}
+
+/**
+ * Ask Meta to start a one-shot sync for a coexistence number:
+ *   - `smb_app_state_sync` → contacts arrive as smb_app_state_sync webhooks
+ *   - `history`            → chat history arrives as history webhooks
+ *
+ * Each sync type can be requested only once per onboarding, and only
+ * within 24 hours of it. Returns Meta's request_id (keep it for support).
+ */
+export async function requestSmbAppData(
+  args: RequestSmbAppDataArgs
+): Promise<{ requestId: string | null }> {
+  const { phoneNumberId, accessToken, syncType } = args
+  const response = await fetch(
+    `${COEXISTENCE_API_BASE}/${phoneNumberId}/smb_app_data`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        sync_type: syncType,
+      }),
+    }
+  )
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json().catch(() => ({}))) as {
+    request_id?: string
+  }
+  return { requestId: data.request_id ?? null }
+}
+
+export interface PhoneCoexistenceStatus {
+  isOnBizApp: boolean
+  platformType: string | null
+}
+
+/**
+ * Whether the number is live on both Cloud API and the WhatsApp
+ * Business app (`is_on_biz_app: true`, `platform_type: CLOUD_API`).
+ */
+export async function getPhoneCoexistenceStatus(args: {
+  phoneNumberId: string
+  accessToken: string
+}): Promise<PhoneCoexistenceStatus> {
+  const { phoneNumberId, accessToken } = args
+  const response = await fetch(
+    `${COEXISTENCE_API_BASE}/${phoneNumberId}?fields=is_on_biz_app,platform_type`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  )
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as {
+    is_on_biz_app?: boolean
+    platform_type?: string
+  }
+  return {
+    isOnBizApp: data.is_on_biz_app === true,
+    platformType: data.platform_type ?? null,
+  }
+}
+
 export interface GetSubscribedAppsArgs {
   wabaId: string
   accessToken: string

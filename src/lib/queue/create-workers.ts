@@ -12,6 +12,7 @@ import { processAiSalesPatternDiscover } from '@/lib/queue/processors/ai-sales-p
 import { processAiRecommendationIntelligence } from '@/lib/queue/processors/ai-recommendation-intelligence';
 import { processAiSalesPatternEffectiveness } from '@/lib/queue/processors/ai-sales-pattern-effectiveness';
 import { processAiBehaviorOptimization } from '@/lib/queue/processors/ai-behavior-optimization';
+import { processWhatsAppHistoryImport } from '@/lib/queue/processors/whatsapp-history-import';
 import {
   QUEUE_WORKER_GROUP,
   QUEUE_NAMES,
@@ -134,6 +135,13 @@ export function createQueueWorkers(
       connection,
       WORKER_CONCURRENCY.aiBehaviorOptimization,
       WORKER_LOCK_MS.aiBehaviorOptimization
+    ),
+    defineWorker(
+      QUEUE_NAMES.whatsappHistoryImport,
+      processWhatsAppHistoryImport,
+      connection,
+      WORKER_CONCURRENCY.whatsappHistoryImport,
+      WORKER_LOCK_MS.whatsappHistoryImport
     ),
   ];
 

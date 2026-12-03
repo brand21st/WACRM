@@ -99,6 +99,10 @@ BEGIN
     RAISE EXCEPTION 'public.postbus_notifications is missing — migration 114 did not apply';
   END IF;
 
+  IF to_regclass('public.whatsapp_history_chunks') IS NULL THEN
+    RAISE EXCEPTION 'public.whatsapp_history_chunks is missing — migration 117 did not apply';
+  END IF;
+
   IF to_regclass('public.platform_google_settings') IS NULL THEN
     RAISE EXCEPTION 'public.platform_google_settings is missing — migration 090 did not apply';
   END IF;

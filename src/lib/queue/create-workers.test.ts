@@ -58,6 +58,9 @@ vi.mock('@/lib/queue/processors/ai-behavior-optimization', () => ({
 vi.mock('@/lib/queue/processors/ai-recommendation-intelligence', () => ({
   processAiRecommendationIntelligence: vi.fn(),
 }));
+vi.mock('@/lib/queue/processors/whatsapp-history-import', () => ({
+  processWhatsAppHistoryImport: vi.fn(),
+}));
 
 import { createQueueWorkers } from './create-workers';
 import { QUEUE_NAMES, WORKER_CONCURRENCY, WORKER_LOCK_MS } from './names';
@@ -66,7 +69,7 @@ describe('createQueueWorkers', () => {
   it('starts one worker per queue with planned concurrency and lock', () => {
     constructed.length = 0;
     const workers = createQueueWorkers({ host: '127.0.0.1', port: 6379 });
-    expect(workers).toHaveLength(12);
+    expect(workers).toHaveLength(13);
     expect(constructed.map((w) => w.name)).toEqual([
       QUEUE_NAMES.aiChatReply,
       QUEUE_NAMES.aiVoiceInbound,
@@ -80,7 +83,12 @@ describe('createQueueWorkers', () => {
       QUEUE_NAMES.aiRecommendationIntelligence,
       QUEUE_NAMES.aiSalesPatternEffectiveness,
       QUEUE_NAMES.aiBehaviorOptimization,
+      QUEUE_NAMES.whatsappHistoryImport,
     ]);
+    expect(constructed[12]).toMatchObject({
+      concurrency: WORKER_CONCURRENCY.whatsappHistoryImport,
+      lockDuration: WORKER_LOCK_MS.whatsappHistoryImport,
+    });
     expect(constructed[0]).toMatchObject({
       concurrency: WORKER_CONCURRENCY.aiChatReply,
       lockDuration: WORKER_LOCK_MS.aiChatReply,
@@ -118,6 +126,7 @@ describe('createQueueWorkers', () => {
       QUEUE_NAMES.catalogMetaSync,
       QUEUE_NAMES.catalogEmbed,
       QUEUE_NAMES.aiConversationFollowUp,
+      QUEUE_NAMES.whatsappHistoryImport,
     ]);
 
     constructed.length = 0;

@@ -396,6 +396,14 @@ export function MessageBubble({
               {t("onCallBadge")}
             </span>
           )}
+          {message.sent_via === "business_app" && (
+            <span
+              className="inline-flex items-center rounded-full bg-chat-bg/60 px-1.5 py-px text-[9px] font-semibold uppercase leading-none tracking-wide text-chat-meta"
+              title={t("businessAppBadgeTitle")}
+            >
+              {t("businessAppBadge")}
+            </span>
+          )}
           <span className="text-[10px] text-chat-meta">
             {time}
           </span>

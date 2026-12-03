@@ -7,6 +7,7 @@ export interface PlatformMetaRow {
   appId: string | null
   configId: string | null
   appSecret: string | null
+  whatsappSignupConfigId: string | null
 }
 
 export interface ResolvedFacebookLoginConfig {
@@ -46,6 +47,10 @@ export function envFacebookLoginConfigId(): string {
   return (process.env.META_FACEBOOK_LOGIN_CONFIG_ID ?? '').trim()
 }
 
+export function envWhatsAppSignupConfigId(): string {
+  return (process.env.META_WHATSAPP_SIGNUP_CONFIG_ID ?? '').trim()
+}
+
 export function envFacebookAppSecret(): string {
   return (process.env.META_APP_SECRET ?? '').trim()
 }
@@ -69,7 +74,9 @@ export async function loadPlatformMetaSettings(): Promise<PlatformMetaRow | null
   try {
     const { data, error } = await supabaseAdmin()
       .from('platform_meta_settings')
-      .select('facebook_app_id, facebook_login_config_id, facebook_app_secret')
+      .select(
+        'facebook_app_id, facebook_login_config_id, facebook_app_secret, whatsapp_signup_config_id',
+      )
       .eq('id', 1)
       .maybeSingle()
 
@@ -83,6 +90,7 @@ export async function loadPlatformMetaSettings(): Promise<PlatformMetaRow | null
       appId: textOrNull(data.facebook_app_id),
       configId: textOrNull(data.facebook_login_config_id),
       appSecret: decryptOptional(data.facebook_app_secret),
+      whatsappSignupConfigId: textOrNull(data.whatsapp_signup_config_id),
     }
     cached = { at: now, value }
     return value
@@ -115,5 +123,30 @@ export async function resolveFacebookLoginConfig(): Promise<ResolvedFacebookLogi
     source: fromDatabase ? 'database' : enabled ? 'env' : 'none',
     enabled,
     configured: enabled,
+  }
+}
+
+export interface ResolvedWhatsAppSignupConfig {
+  appId: string
+  configId: string
+  appSecret: string
+  /** True when the merchant-facing Embedded Signup button can be shown. */
+  enabled: boolean
+}
+
+/**
+ * WhatsApp Embedded Signup (incl. WhatsApp Business app coexistence)
+ * runs on the same platform Meta app as Facebook Login, but with its
+ * own Facebook Login for Business configuration.
+ */
+export async function resolveWhatsAppSignupConfig(): Promise<ResolvedWhatsAppSignupConfig> {
+  const stored = await loadPlatformMetaSettings()
+  const login = await resolveFacebookLoginConfig()
+  const configId = stored?.whatsappSignupConfigId || envWhatsAppSignupConfigId()
+  return {
+    appId: login.appId,
+    configId,
+    appSecret: login.appSecret,
+    enabled: Boolean(login.appId && configId && login.appSecret),
   }
 }
