@@ -19,6 +19,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { PostBusOrderAutomationSection } from '@/components/settings/integrations/postbus-order-automation-section'
 import {
   POSTBUS_FUTURE_EVENTS,
   POSTBUS_LIVE_EVENTS,
@@ -346,6 +347,14 @@ export function PostBusConfigDialog({
                 {t('webhookLink')}
               </Link>
             </section>
+            )}
+
+            {platformSender ? null : (
+              <PostBusOrderAutomationSection
+                open={open}
+                canEdit={canEdit}
+                approvedTemplates={approved}
+              />
             )}
           </div>
         )}

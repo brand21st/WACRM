@@ -1,4 +1,8 @@
 import { supabaseAdmin } from './admin-client'
+import { bindOrderTools, type BoundOrderTools, type OrderToolContext } from '@/lib/orders/ai-tools'
+import { whatsappOrderMessenger } from '@/lib/orders/confirm'
+import { loadOrderAutomationSettings } from '@/lib/orders/reminders'
+import { defaultOrderAutomationSettings } from '@/lib/orders/settings'
 import { loadAiConfig } from './config'
 import {
   applySwipeReplyContext,
@@ -228,6 +232,7 @@ export async function dispatchInboundToAiReply(
   } = args
 
   const db = supabaseAdmin()
+  const turnStartedAt = new Date()
   try {
 
     const config = await loadAiConfig(db, accountId)
@@ -770,6 +775,18 @@ export async function dispatchInboundToAiReply(
       },
     )
 
+    const orderTools = await bindOrderToolsForTurn(db, {
+      accountId,
+      conversationId,
+      contactId,
+      contactPhone: contactRow?.phone ?? null,
+      customerText: queryText,
+      inboundMessageId: inboundMetaMessageId ?? null,
+      turnStartedAt,
+      language: replyLanguage?.code ?? null,
+    })
+    const turnTools = mergeToolSets(shopifyTools, orderTools)
+
     let photoMatches: Awaited<ReturnType<typeof matchProductsFromPhoto>> | undefined
     if (imageTurn) {
       try {
@@ -874,7 +891,7 @@ export async function dispatchInboundToAiReply(
         void err
       }
     }
-    const systemPrompt = buildSystemPrompt({
+    const systemPrompt = withExtraRules(buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
@@ -894,7 +911,7 @@ export async function dispatchInboundToAiReply(
       behaviorGuidance,
       productFacts,
       replyDirective,
-    })
+    }), orderTools.promptRules)
 
     const channels = resolveReplyChannels(
       config.voiceReplyMode,
@@ -940,8 +957,9 @@ export async function dispatchInboundToAiReply(
         behaviorGuidance,
         productFacts,
         replyDirective,
-        tools: shopifyTools.tools,
-        executeTool: shopifyTools.executeTool,
+        tools: turnTools.tools,
+        executeTool: turnTools.executeTool,
+        extraSystemRules: orderTools.promptRules,
       })
       text = generated.text
       handoff = generated.handoff
@@ -1773,6 +1791,8 @@ export async function generateCustomerFacingReply(args: {
   replyDirective?: string | null
   tools?: LlmToolDef[]
   executeTool?: ExecuteLlmTool
+  /** Appended to the retry prompt too (e.g. order-automation rules). */
+  extraSystemRules?: string | null
 }): Promise<{ text: string; handoff: boolean }> {
   try {
     const first = await generateReply({
@@ -1805,7 +1825,7 @@ export async function generateCustomerFacingReply(args: {
     // protocol so the customer always gets a spoken/text reply.
     const retry = await generateReply({
       config: args.config,
-      systemPrompt: buildSystemPrompt({
+      systemPrompt: withExtraRules(buildSystemPrompt({
         userPrompt: args.config.systemPrompt,
         mode: 'draft',
         knowledge: args.knowledge,
@@ -1825,7 +1845,7 @@ export async function generateCustomerFacingReply(args: {
         behaviorGuidance: args.behaviorGuidance,
         productFacts: args.productFacts,
         replyDirective: args.replyDirective,
-      }),
+      }), args.extraSystemRules),
       messages: args.messages,
       customerName: args.customerName,
       replyLanguage: args.replyLanguage,
@@ -1851,6 +1871,50 @@ export async function generateCustomerFacingReply(args: {
       return { text: FULL_AGENT_FALLBACK_REPLY, handoff: false }
     }
     return { text: '', handoff: true }
+  }
+}
+
+function withExtraRules(prompt: string, rules: string | null | undefined): string {
+  return rules ? `${prompt}
+
+${rules}` : prompt
+}
+
+function mergeToolSets(
+  a: { tools?: LlmToolDef[]; executeTool?: ExecuteLlmTool },
+  b: { tools: LlmToolDef[]; executeTool: ExecuteLlmTool; handles: (name: string) => boolean },
+): { tools?: LlmToolDef[]; executeTool?: ExecuteLlmTool } {
+  if (!b.tools.length) return a
+  const base = a.executeTool
+  return {
+    tools: [...(a.tools ?? []), ...b.tools],
+    executeTool: (name, args) =>
+      b.handles(name) || !base ? b.executeTool(name, args) : base(name, args),
+  }
+}
+
+/** Order tools are bound only when the workspace turned the toggles on. */
+async function bindOrderToolsForTurn(
+  db: SupabaseClient,
+  ctx: Omit<OrderToolContext, 'settings' | 'messenger' | 'pinLookup'>,
+): Promise<BoundOrderTools> {
+  try {
+    const settings = await loadOrderAutomationSettings(db, ctx.accountId)
+    return bindOrderTools(db, {
+      ...ctx,
+      settings,
+      messenger: whatsappOrderMessenger(db, ctx.accountId),
+      // No trusted PIN directory yet: PIN checks stay validation_required.
+      pinLookup: null,
+    })
+  } catch (err) {
+    console.warn('[ai auto-reply] order tools unavailable:', err instanceof Error ? err.message : 'error')
+    return bindOrderTools(db, {
+      ...ctx,
+      settings: defaultOrderAutomationSettings(),
+      messenger: whatsappOrderMessenger(db, ctx.accountId),
+      pinLookup: null,
+    })
   }
 }
 
