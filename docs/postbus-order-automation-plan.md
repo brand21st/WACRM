@@ -1,0 +1,98 @@
+# WhatsApp Order & Shipping Automation (Vachat ↔ PostBus) — implementation plan
+
+Status: **plan only, nothing built yet**. Base: `main` @ 431e2f2.
+
+## 1. What exists today (verified in code)
+
+### Vachat
+| Area | What is there | Reuse |
+|---|---|---|
+| PostBus integration | `postbus_integrations` (113–116): merchant mapping, **encrypted `api_key_encrypted` + `api_base_url` already stored but never used**, template map, notification toggles, `routing_mode` merchant/global. `POST /api/postbus/notifications`: PostBus pushes template sends into Vachat (booked / in_transit / delivered / …), idempotent via `postbus_notifications`. Settings dialog `postbus-config-dialog.tsx`. | Extend the same row and dialog. The new outbound client uses the stored key. |
+| Orders | `whatsapp_commerce_orders` (064+): Meta native cart → address → confirm → Razorpay bill → Shopify order. It has `line_items`, `beneficiary` (address jsonb), `awaiting_address`, `awaiting_confirmation`, Razorpay ids and `status` (pending…canceled). | **Extend this table** (no second order system). |
+| Address | `contact_saved_addresses` (fingerprinted address book), `address-picker.ts` (saved-address list), `address-form.ts` (Meta `address_message` form), `address-confirm.ts` (Confirm / Change buttons whose reply id is `wac_addr_ok:<ref>`), `checkout.ts` (≈1.7k lines of flow state). | Reuse the picker, form and book. Version the confirm button ids. |
+| Payments | `commerce/payment.ts` + Razorpay webhook (`handleWhatsAppPaymentStatus`, captured-payment checks). | Only trusted source for prepaid / partial. |
+| AI | `ai/auto-reply.ts` (Shopify tool-binding, focused purchase → `startNativeCheckoutFromVariant`), `commerce-turn.ts` (per-conversation commerce memory), language lock (ml / ta / hi / en), `customer-address.ts` (respectful addressing), handoff, account `ai_enabled` + per-thread AI toggle. | Add order-extraction tools beside the existing Shopify tools. |
+| WhatsApp | `send-message.ts`, `interactive.ts`, webhook with HMAC check (`webhook-signature.ts`), button-reply routing, `conversation_service_window` (098) for the 24-hour window. | Same send path. Same webhook dispatch. |
+| Jobs | BullMQ (`queue/names.ts`: exponential backoff, dedup ids, `accountRunJobOptions`, worker groups) + `/api/*/cron` routes guarded by `CRON_SECRET`. | New queues plus one cron sweep. |
+| Inbox | `contact-sidebar.tsx`, `ai-agent-panel.tsx`. | New "Order" section in the sidebar. |
+
+### PostBus (`D:/POSTBUS-merchant-api-prod`, Merchant API v1 — `docs/merchant-api/`)
+- Base `https://www.postbus.in/api/merchant/v1`, auth `Bearer pb_live_…`. Scopes: `orders:read|write`, `shipments:read|book`, `tracking:read`, `labels:read`.
+- `POST /orders` (needs an `Idempotency-Key`; `external_order_id` is unique per org), `PATCH /orders/{id}` (address and weight only, locked after booking), `POST /orders/{id}/book` (202 queued; BOOKED only after India Post confirms; a duplicate book returns the existing shipment), `GET /orders?updated_since&cursor`, `GET /shipments/{id}/tracking` (cached, refreshed after 15 min), label PDF.
+- Order fields include `payment_status` (PENDING / PAID / PARTIAL / COD / REFUNDED / FAILED), `amount_paid`, `extra_cod_charge`, `metadata`, `india_post_service` (SP_INLAND_PARCEL / BUSINESS_PARCEL), `line_items[].weight_grams`. Book accepts `weight_grams`, `length_cm`, `width_cm`, `height_cm` and `service_code`.
+- Limits: 120 req/min per key, 30 book/min. 429 responses carry `Retry-After`.
+
+## 2. Blockers and gaps (none of these will be simulated)
+
+1. **No PIN or address validation in the Merchant API.** PostBus has `/api/v1/auth/pincode` (public signup helper, limited to 30/min per IP) and `lib/india-post/pincode-directory`, but nothing key-authenticated. → **Decision A** below.
+2. **No outbound merchant webhooks** (KNOWN_LIMITATIONS). Booking results and tracking have to be **polled** (`GET /orders?updated_since`). The existing PostBus → Vachat `/api/postbus/notifications` push already sends booked / in_transit / delivered templates. → **Decision B** (avoid double messages).
+3. **Merchant API is behind an org allowlist.** Every merchant workspace needs its PostBus org allowlisted and a `pb_live` key with `orders:write shipments:book orders:read shipments:read tracking:read`.
+4. **No product weights or dimensions in Vachat.** Automatic booking needs them, so they come from a per-workspace default package profile plus optional per-variant overrides. When they're missing, auto-booking holds with a reason.
+5. **Partial prepaid.** The Razorpay flow bills the full total today. Partial needs a merchant policy (fixed or % advance) and a Razorpay bill for the advance. COD remainder = total − captured advance. It is only computed from captured payments.
+6. **NDR / RTO / out-for-delivery.** The PostBus order enum has no NDR / RTO / OFD. These can only be derived from tracking events, and only if PostBus exposes them in `/tracking`. This needs checking against real data; until then they are left unset, never guessed.
+7. **The spec is cut off** after "Address Collection" in the final workflow. → **Question C**.
+
+## 3. Data model (one migration, `118_order_shipping_automation.sql`, additive and idempotent)
+
+- `postbus_integrations` + `order_automation` jsonb: the 8 toggles (all default **off**), `fulfillment_mode` manual|automatic, `reminder_schedule_minutes` default `[30, 360, 1440]`, `default_package` (weight_g, l/w/h cm), `india_post_service`, `pickup_configured` flag, `partial_prepaid_policy`, `save_to_address_book`.
+- `whatsapp_commerce_orders` + `source` ('meta_cart' | 'ai_detected' | 'manual'), `order_stage` (the 20 user-visible statuses, derived), and **separate** `address_status`, `payment_status` (cod / pending / paid / partial / refunded / failed), `payment_mode`, `amount_paid_paise`, `cod_amount_paise`, `fulfillment_status`, `postbus_order_id`, `postbus_shipment_id`, `postbus_sync_status`, `awb`, `tracking_url`, `hold_reason`, `confirmed_by` / `confirmed_at` (order authorization), `current_address_version`. The status CHECK is widened without breaking the existing values.
+- `commerce_order_addresses` (new): versioned rows per order (structured fields: receiver, mobile, alt mobile, house, street, landmark, post office, city, district, state, pin, country, `validation` jsonb, `status` draft|valid|invalid|awaiting_confirmation|confirmed|superseded, `confirm_token` (random, single-use), `confirmed_at`, `confirm_wamid`). `UNIQUE(order_id, version)`.
+- `commerce_order_events` (new): append-only audit (customer confirmations, merchant actions, sync / book attempts with request ids, **no PII** in payloads).
+- `postbus_sync_jobs` (new): one row per (order, operation) with `idempotency_key`, attempt count, last error code, next_run_at. Backs manual retry and the "verify before retry" rule.
+- `order_reminders` (new) or reuse `conversation_follow_ups`: (order, address_version, due_at, sent_at, cancelled_at).
+- RLS on all: member read, admin write (same `is_account_member` pattern). Workers use the service role, scoped by `account_id` in every query.
+
+## 4. Backend services (`src/lib/orders/` + `src/lib/postbus/`)
+
+- `postbus/merchant-client.ts`: typed fetch for the endpoints above. It decrypts the key server-side only, sends `Idempotency-Key = vachat:{op}:{order_id}:{address_version}`, maps the error envelope, honours 429 `Retry-After`, uses timeouts, and redacts PII in logs.
+- `orders/state.ts`: a pure state machine. Allowed transitions per sub-status, plus `deriveOrderStage()` producing the 20 labels from the three sub-statuses. It is the single source of truth and fully unit-tested.
+- `orders/address.ts`: normalize, find missing mandatory fields, mobile format (Indian 10-digit), India Post field-length/charset limits, fingerprint.
+- `orders/pin-validate.ts`: depends on **Decision A**. It caches results per PIN and checks city / district / state / post-office compatibility. A valid PIN is never treated as proof that the street is right.
+- `orders/payment.ts`: COD / prepaid / partial maths in paise, reading only Razorpay-captured data.
+- `orders/eligibility.ts`: the 8 auto-book preconditions → `{ok} | {hold_reason}`.
+- `orders/confirm.ts`: issue a versioned confirmation, handle Confirm / Edit taps, supersede old versions.
+
+## 5. AI tools and extraction
+
+- New tools bound next to `bindShopifyTools` (only when the matching toggle is on and AI is enabled for the account and thread): `record_order_details` (structured extraction across messages into a **draft** order; prices are resolved from the catalog, never taken from the model), `record_address_fields`, `request_order_confirmation`, `get_order_status`.
+- The AI can only *propose*. The backend creates or advances orders after deterministic checks. "Confirmed" requires an explicit customer confirmation turn or button, never intent alone. Multiple active orders are keyed by order id in `commerce-turn`.
+- Prompt rules: never invent price, payment, address or shipment; don't re-ask known fields; follow the language lock (ml / ta / hi / en); offer saved addresses to returning customers via the existing picker.
+
+## 6. Interactive confirmation
+
+- "📦 Confirm Your Delivery Address" body (Order ID, Name, Address, PIN, Mobile) with buttons `✅ Confirm Address` / `✏️ Edit Address`. The reply id is `wac_oa:{ok|edit}:{confirm_token}`. The token maps to (account, order, address_version). A stale or superseded token answers "this address was updated, please use the latest message". Duplicate taps are no-ops (the conditional update `WHERE status='awaiting_confirmation'`).
+- Copy is localized ml / ta / hi / en. Outside the 24-hour window, a mapped approved template (new template slot in settings) is used. If none is mapped, the order holds with the reason "needs template".
+- The existing webhook HMAC check stays. Replay protection comes from wamid dedupe (existing) plus single-use tokens.
+
+## 7. Sync, fulfillment, tracking
+
+- Sync job: once the address is customer-confirmed and payment requirements are met → `POST /orders` (`external_order_id = vachat:{order_id}`, metadata `{source: "WhatsApp / Vachat", workspace_id}`). If the address changes before booking → `PATCH`.
+- Manual mode: after sync → Ready to Ship. The merchant clicks Book Shipment in the inbox.
+- Automatic mode: eligibility check → `POST /book` (202) → poll the order until BOOKED / FAILED. If the outcome is uncertain (timeout or 5xx), `GET /orders/{id}` runs first, and the job only re-books if nothing was booked.
+- Tracking poller: cron → `GET /orders?updated_since=cursor` per workspace → update the order. The 🎉 booked message is sent only once the order is BOOKED with an AWB (**see Decision B**).
+- Reminders: delayed BullMQ jobs at 30 min / 6 h / 24 h, keyed by address_version. They are cancelled on confirm / edit / cancel or opt-out, and are template-only outside the window.
+
+## 8. UI
+
+- Settings → Integrations → PostBus dialog gains an **Order & Shipping Automation** tab: the 8 toggles, fulfillment mode, package defaults, service, reminder schedule, the PostBus Merchant API key and base URL (stored encrypted, never returned), and "Test Merchant API" (`GET /me`).
+- Inbox `contact-sidebar` "Order" card: summary, address and confirmation state, payment, sync and fulfillment, AWB and link, hold reason, plus the 9 actions (admin / agent permission checks).
+- Dashboard: an "Orders & Shipping" section with the listed metrics and a date filter, via one SQL view / RPC scoped by account.
+
+## 9. Tests (vitest, alongside the existing `*.test.ts`)
+
+State machine, address completeness, PIN mismatch, payment maths (COD / prepaid / partial), eligibility matrix, token versioning (stale, duplicate, expired), Merchant-API client error mapping (429, 5xx, DUPLICATE_ORDER, timeouts → verify), AI-disabled mode (no tools bound), and cross-account isolation in services. Then run typecheck (the existing 48 test-file errors are known), lint and build.
+
+## 10. Delivery in slices (each one shippable and reviewable)
+
+1. Migration + state machine + settings toggles + Merchant API client + "Test Merchant API".
+2. Versioned address model + validation + interactive confirmation + reminders.
+3. AI extraction tools + draft orders.
+4. PostBus sync + manual / automatic fulfillment + polling tracker + notifications.
+5. Inbox order card + actions, dashboard metrics, docs.
+
+## Decisions needed
+
+- **A. PIN validation source:** (1) add a key-authenticated `GET /pincode/{pin}` to the PostBus Merchant API (a change in the PostBus repo, reusing `pincode-directory`). *Recommended.* (2) Call the public India Post directory API (`api.postalpincode.in`) from the Vachat backend.
+- **B. Tracking messages:** PostBus already pushes booked / in_transit / delivered WhatsApp templates through `/api/postbus/notifications`. Either keep that as the only sender (*recommended*, so the new "Tracking Notifications" toggle drives it for AI orders), or have Vachat send them from polling and suppress PostBus's push for Vachat-sourced orders.
+- **C. Rest of the final workflow** after "Address Collection".
+- **D. Partial prepaid policy:** fixed advance amount, % of total, or merchant-set per order?
