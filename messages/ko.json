@@ -2714,6 +2714,93 @@
           "tracking_updated": "추적 업데이트",
           "return_rto": "반송 / RTO",
           "other": "기타 PostBus 이벤트"
+        },
+        "orderAutomation": {
+          "title": "주문 및 배송 자동화",
+          "description": "WhatsApp 대화에서 주문을 감지하고, 배송 주소를 수집·확인한 뒤 확정된 주문을 PostBus로 넘깁니다. 모든 스위치는 직접 켜기 전까지 꺼져 있습니다.",
+          "toggles": {
+            "auto_order_detection": {
+              "label": "자동 주문 감지",
+              "hint": "AI가 대화 속 구매 정보로 주문 초안을 만듭니다. 고객 확인 없이는 확정되지 않습니다."
+            },
+            "ai_address_collection": {
+              "label": "AI 주소 수집",
+              "hint": "AI가 누락된 주소 항목만 묻고, 재방문 고객에게는 저장된 주소를 제안합니다."
+            },
+            "pin_code_validation": {
+              "label": "PIN 코드 검증",
+              "hint": "6자리 PIN을 India Post 도시·주·우체국 정보와 대조합니다."
+            },
+            "address_confirmation": {
+              "label": "고객 주소 확인",
+              "hint": "배송 전에 주소 확인 / 수정 메시지를 보냅니다."
+            },
+            "auto_order_sync": {
+              "label": "PostBus 자동 주문 동기화",
+              "hint": "주소가 확인되고 결제 조건이 충족되면 PostBus에 주문을 생성합니다."
+            },
+            "automatic_fulfillment": {
+              "label": "자동 출고",
+              "hint": "모든 조건이 충족되면 India Post 배송을 자동 예약합니다. 끄면 수동: 받은편지함에서 직접 예약합니다."
+            },
+            "tracking_notifications": {
+              "label": "배송 추적 알림",
+              "hint": "PostBus가 확인한 후에만 예약 및 배송 추적 알림을 보냅니다."
+            },
+            "pending_confirmation_reminders": {
+              "label": "미확인 주소 리마인더",
+              "hint": "주소를 확인하지 않은 고객에게 알림을 보냅니다. 확인·수정·취소·수신 거부 시 중단됩니다."
+            }
+          },
+          "gapsTitle": "다음 항목을 추가할 때까지 자동 출고는 주문을 보류합니다:",
+          "gaps": {
+            "package_weight": "기본 포장 무게",
+            "package_dimensions": "기본 포장 크기",
+            "india_post_service": "India Post 서비스",
+            "pickup": "PostBus 픽업 설정 확인"
+          },
+          "merchantApiSection": "PostBus Merchant API",
+          "merchantApiHint": "PostBus → Developer에서 주문, 배송, 예약, 추적 권한이 있는 pb_live_ 키를 만드세요. 키는 암호화되어 저장되며 다시 표시되거나 AI와 공유되지 않습니다.",
+          "merchantApiKey": "Merchant API 키",
+          "merchantApiBaseUrl": "API 기본 URL (선택)",
+          "lastTest": "마지막 테스트:",
+          "missingScopes": "누락된 권한:",
+          "shippingSection": "배송 기본값",
+          "package": {
+            "weight_grams": "무게 (g)",
+            "length_cm": "길이 (cm)",
+            "width_cm": "너비 (cm)",
+            "height_cm": "높이 (cm)"
+          },
+          "indiaPostService": "India Post 서비스",
+          "servicePlaceholder": "서비스 선택",
+          "services": {
+            "SP_INLAND_PARCEL": "Speed Post 국내 소포",
+            "BUSINESS_PARCEL": "Business Parcel"
+          },
+          "pickupConfigured": "PostBus에 픽업이 설정되어 있음",
+          "paymentsSection": "결제",
+          "partialAdvance": "부분 선결제 금액 (₹)",
+          "partialAdvanceHint": "온라인으로 받는 고정 금액이며, 나머지는 착불(COD)로 받습니다. 비워 두면 부분 선결제를 사용하지 않습니다.",
+          "remindersSection": "리마인더 및 주소록",
+          "reminderMinutes": "리마인더 일정 (분)",
+          "reminderHint": "쉼표로 구분, 최대 5개. 기본값 30, 360, 1440 (30분, 6시간, 24시간).",
+          "remindersInvalid": "리마인더 일정은 쉼표로 구분된 숫자여야 합니다.",
+          "saveToAddressBook": "확인된 주소를 고객 주소록에 저장",
+          "testMerchantApi": "Merchant API 테스트",
+          "save": "자동화 저장",
+          "saved": "주문 자동화가 저장되었습니다.",
+          "saveFailed": "주문 자동화를 저장하지 못했습니다.",
+          "loadFailed": "주문 자동화를 불러오지 못했습니다.",
+          "testResults": {
+            "connection_successful": "Merchant API 연결됨",
+            "missing_scopes": "연결되었지만 키에 권한이 부족합니다",
+            "authentication_failed": "인증 실패",
+            "configuration_missing": "먼저 Merchant API 키를 저장하세요",
+            "rate_limited": "PostBus 요청 한도 초과 — 잠시 후 다시 시도하세요",
+            "connection_error": "PostBus에 연결할 수 없습니다",
+            "api_error": "PostBus API 오류"
+          }
         }
       }
     },

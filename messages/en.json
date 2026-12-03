@@ -2714,6 +2714,93 @@
           "tracking_updated": "Tracking Updated",
           "return_rto": "Return / RTO",
           "other": "Other supported PostBus events"
+        },
+        "orderAutomation": {
+          "title": "Order & Shipping Automation",
+          "description": "Detect orders in WhatsApp chats, collect and confirm delivery addresses, and hand confirmed orders to PostBus. Every switch is off until you turn it on.",
+          "toggles": {
+            "auto_order_detection": {
+              "label": "Auto Order Detection",
+              "hint": "The AI drafts an order from purchase details in the chat. A draft is never confirmed without the customer."
+            },
+            "ai_address_collection": {
+              "label": "AI Address Collection",
+              "hint": "The AI asks only for missing address fields and offers saved addresses to returning customers."
+            },
+            "pin_code_validation": {
+              "label": "PIN Code Validation",
+              "hint": "Checks the 6-digit PIN against India Post city, state and post office."
+            },
+            "address_confirmation": {
+              "label": "Customer Address Confirmation",
+              "hint": "Sends a Confirm / Edit Address message before the order ships."
+            },
+            "auto_order_sync": {
+              "label": "Auto Order Sync to PostBus",
+              "hint": "Creates the order in PostBus once the address is confirmed and payment rules are met."
+            },
+            "automatic_fulfillment": {
+              "label": "Automatic Fulfillment",
+              "hint": "Books the India Post shipment automatically when every requirement is met. Off = Manual: you book from the inbox."
+            },
+            "tracking_notifications": {
+              "label": "Tracking Notifications",
+              "hint": "Sends booking and tracking updates only after PostBus confirms them."
+            },
+            "pending_confirmation_reminders": {
+              "label": "Pending Confirmation Reminders",
+              "hint": "Reminds customers who have not confirmed their address. Stops on confirm, edit, cancel or opt-out."
+            }
+          },
+          "gapsTitle": "Automatic fulfillment will hold orders until you add:",
+          "gaps": {
+            "package_weight": "Default package weight",
+            "package_dimensions": "Default package dimensions",
+            "india_post_service": "India Post service",
+            "pickup": "Pickup confirmed in PostBus"
+          },
+          "merchantApiSection": "PostBus Merchant API",
+          "merchantApiHint": "Create a pb_live_ key in PostBus → Developer with orders, shipments, booking and tracking scopes. It is stored encrypted and is never shown again or shared with the AI.",
+          "merchantApiKey": "Merchant API key",
+          "merchantApiBaseUrl": "API base URL (optional)",
+          "lastTest": "Last test:",
+          "missingScopes": "Missing scopes:",
+          "shippingSection": "Shipping defaults",
+          "package": {
+            "weight_grams": "Weight (g)",
+            "length_cm": "Length (cm)",
+            "width_cm": "Width (cm)",
+            "height_cm": "Height (cm)"
+          },
+          "indiaPostService": "India Post service",
+          "servicePlaceholder": "Select a service",
+          "services": {
+            "SP_INLAND_PARCEL": "Speed Post Inland Parcel",
+            "BUSINESS_PARCEL": "Business Parcel"
+          },
+          "pickupConfigured": "Pickup is set up in PostBus",
+          "paymentsSection": "Payments",
+          "partialAdvance": "Partial prepaid advance (₹)",
+          "partialAdvanceHint": "Fixed amount collected online; the rest is collected as COD. Leave empty to disable partial prepaid.",
+          "remindersSection": "Reminders & address book",
+          "reminderMinutes": "Reminder schedule (minutes)",
+          "reminderHint": "Comma-separated, up to 5. Default 30, 360, 1440 (30 min, 6 h, 24 h).",
+          "remindersInvalid": "Reminder schedule must be numbers separated by commas.",
+          "saveToAddressBook": "Save confirmed addresses to the customer's address book",
+          "testMerchantApi": "Test Merchant API",
+          "save": "Save automation",
+          "saved": "Order automation saved.",
+          "saveFailed": "Could not save order automation.",
+          "loadFailed": "Could not load order automation.",
+          "testResults": {
+            "connection_successful": "Merchant API connected",
+            "missing_scopes": "Connected, but the key is missing scopes",
+            "authentication_failed": "Authentication failed",
+            "configuration_missing": "Save a Merchant API key first",
+            "rate_limited": "PostBus rate limit reached — try again shortly",
+            "connection_error": "Could not reach PostBus",
+            "api_error": "PostBus API error"
+          }
         }
       }
     },

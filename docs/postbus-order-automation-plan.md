@@ -90,6 +90,22 @@ State machine, address completeness, PIN mismatch, payment maths (COD / prepaid 
 4. PostBus sync + manual / automatic fulfillment + polling tracker + notifications.
 5. Inbox order card + actions, dashboard metrics, docs.
 
+## Slice 1 — done (code), migration not yet applied
+
+- `supabase/migrations/118_order_shipping_automation.sql`: settings and Merchant API columns on `postbus_integrations`, sub-statuses on `whatsapp_commerce_orders` (NULL for Meta-cart rows), and the `commerce_order_addresses`, `commerce_order_events`, `postbus_order_operations` and `commerce_order_reminders` tables with RLS.
+- `src/lib/orders/state.ts`: transition tables, `deriveOrderStage` (20 stages), `canEditAddress`, `paymentRequirementMet`.
+- `src/lib/orders/payment.ts`: COD / prepaid / partial maths in paise, with a fixed advance.
+- `src/lib/orders/settings.ts`: the 8 toggles (default OFF), reminders, package defaults, service, pickup and advance. Strict PUT validation. Sync and auto-fulfillment need a Merchant API key.
+- `src/lib/postbus/merchant-client.ts`: typed Merchant API v1 client (Idempotency-Key, 429 Retry-After, timeouts, write failures → `uncertain`, no redirects, HTTPS public hosts only).
+- `GET/PUT /api/postbus/order-automation` (members read, admins write; the key is never returned) and `POST /api/postbus/order-automation/test` (`GET /me`, records scopes).
+- Settings → Integrations → PostBus dialog: new "Order & Shipping Automation" section (en/ko).
+
+### Configuration
+1. Apply migration 118 to the database.
+2. In PostBus → Developer, create a `pb_live_` key with `orders:read orders:write shipments:read shipments:book tracking:read`. The PostBus org must be on the Merchant API allowlist.
+3. In Vachat, go to Settings → Integrations → PostBus → Order & Shipping Automation. Paste the key, leave the base URL empty to use `https://www.postbus.in/api/merchant/v1`, Save, then click Test Merchant API.
+4. Set the package defaults, India Post service and pickup before turning on Automatic Fulfillment.
+
 ## Decisions (answered 2026-12-03)
 
 - **A → PostBus endpoint.** Add a key-authenticated `GET /pincode/{pin}` to the PostBus Merchant API (PostBus repo, reusing `lib/india-post/pincode-directory`). Until it ships, Vachat checks only the PIN format and mandatory fields, and marks orders "Address Validation Required". It never reports a PIN as validated.
