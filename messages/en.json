@@ -359,7 +359,21 @@
     "dayThu": "Thursday",
     "dayFri": "Friday",
     "daySat": "Saturday",
-    "daySun": "Sunday"
+    "daySun": "Sunday",
+    "recordingPolicyTitle": "Recording policy",
+    "recordingCount": "{count, plural, one {# recording} other {# recordings}}",
+    "playRecording": "Play recording from {name}",
+    "stopRecording": "Stop recording from {name}",
+    "downloadRecording": "Download recording from {name}",
+    "deleteRecording": "Delete recording from {name}",
+    "deleteConfirmTitle": "Delete this recording?",
+    "deleteConfirmDesc": "The recording from {name} on {date} will be removed for everyone. This can't be undone.",
+    "cancel": "Cancel",
+    "recordingLoadFailed": "Could not load this recording. Try again.",
+    "deleteFailed": "Could not delete the recording.",
+    "charCount": "{count}/{max}",
+    "retentionHint": "Recordings older than this are deleted automatically (1–365 days).",
+    "stopPlayback": "Stop"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"

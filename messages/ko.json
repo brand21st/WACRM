@@ -359,7 +359,21 @@
     "dayThu": "목요일",
     "dayFri": "금요일",
     "daySat": "토요일",
-    "daySun": "일요일"
+    "daySun": "일요일",
+    "recordingPolicyTitle": "녹음 정책",
+    "recordingCount": "녹음 {count}개",
+    "playRecording": "{name}의 녹음 재생",
+    "stopRecording": "{name}의 녹음 정지",
+    "downloadRecording": "{name}의 녹음 다운로드",
+    "deleteRecording": "{name}의 녹음 삭제",
+    "deleteConfirmTitle": "이 녹음을 삭제할까요?",
+    "deleteConfirmDesc": "{date}에 {name}와(과) 통화한 녹음이 모든 사용자에게서 삭제됩니다. 되돌릴 수 없습니다.",
+    "cancel": "취소",
+    "recordingLoadFailed": "녹음을 불러오지 못했습니다. 다시 시도하세요.",
+    "deleteFailed": "녹음을 삭제하지 못했습니다.",
+    "charCount": "{count}/{max}",
+    "retentionHint": "이 기간보다 오래된 녹음은 자동으로 삭제됩니다(1–365일).",
+    "stopPlayback": "정지"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
