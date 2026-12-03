@@ -69,6 +69,15 @@ ALTER TABLE whatsapp_commerce_orders
 ALTER TABLE whatsapp_commerce_orders
   ADD COLUMN IF NOT EXISTS confirmation_requested_at timestamptz;
 
+-- Slice 4: which address version PostBus has (a newer confirmed one → PATCH).
+ALTER TABLE whatsapp_commerce_orders
+  ADD COLUMN IF NOT EXISTS postbus_synced_address_id uuid;
+
+-- Tracking poller cursor (GET /orders?updated_since=...).
+ALTER TABLE postbus_integrations
+  ADD COLUMN IF NOT EXISTS order_sync_cursor timestamptz,
+  ADD COLUMN IF NOT EXISTS order_sync_polled_at timestamptz;
+
 -- Automation orders use legacy status 'automation' so the Meta-cart
 -- checkout queries (which look for status = 'pending') never see them.
 ALTER TABLE whatsapp_commerce_orders
@@ -227,6 +236,7 @@ CREATE TABLE IF NOT EXISTS postbus_order_operations (
   last_error_code  text,
   last_error_message text,
   request_id       text,
+  request          jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_by       uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),

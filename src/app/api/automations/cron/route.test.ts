@@ -18,6 +18,9 @@ vi.mock('@/lib/orders/reminders', () => ({
   drainDueAddressReminders: (...args: unknown[]) => drainDueAddressReminders(...args),
 }))
 
+vi.mock('@/lib/orders/fulfillment', () => ({
+  runOrderFulfillment: vi.fn(async () => ({ enqueued: 1, ran: 1, polled: 0 })),
+}))
 vi.mock('@/lib/orders/confirm', () => ({
   whatsappOrderMessenger: () => ({}),
 }))
@@ -72,7 +75,12 @@ describe('GET /api/automations/cron', () => {
       }),
     )
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ processed: 0, followUps: 1, orderReminders: 2 })
+    expect(await res.json()).toEqual({
+      processed: 0,
+      followUps: 1,
+      orderReminders: 2,
+      orderFulfillment: { enqueued: 1, ran: 1, polled: 0 },
+    })
     expect(drainDueAddressReminders).toHaveBeenCalled()
     expect(drainDueConversationFollowUps).toHaveBeenCalled()
     expect(resumePendingExecution).not.toHaveBeenCalled()

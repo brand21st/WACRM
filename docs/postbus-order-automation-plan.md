@@ -131,6 +131,21 @@ Not in this slice: the AI calling these services (slice 3), PostBus sync and boo
 
 Known limits: payment is a stated preference only (`prepaid`/`partial` stay `pending` until a trusted payment event exists); the PIN directory is still pending (PIN Validation ON → `pending_review`).
 
+## Slice 4 — done (code)
+
+- `src/lib/orders/fulfillment.ts`:
+  - **Eligibility** (`syncBlockers`, `bookingBlockers`): confirmed order, customer-confirmed address (or valid, when Customer Address Confirmation is off), payment requirement met from the trusted payment status, line items present. Booking also needs the PostBus copy to have the current address version. Automatic booking needs package weight and dimensions, India Post service and pickup; manual booking needs at least a weight (settings default or the merchant's override).
+  - **Operations queue** (`postbus_order_operations`, drained by the every-minute cron): idempotency keys `vachat:{create|book}:{order}:{generation}` / `vachat:patch:{order}:{address}:{generation}`. The generation changes only after a *definite* failure; timeouts and 5xx keep the same key. Each operation is claimed with a conditional update; a worker that dies mid-call leaves it `running`, and after 10 minutes it becomes `uncertain`.
+  - **Backoff:** 1 m, 5 m, 15 m, 1 h, 3 h, 6 h, honouring `Retry-After` on 429; 8 attempts at most.
+  - **Verify before re-booking:** an uncertain booking calls `GET /orders/{id}` first. BOOKED or later → done; PROCESSING → wait; FAILED → booking failed; only IMPORTED/READY re-sends, with the same key. If PostBus can't be reached for all attempts, the order holds with `booking_outcome_unknown` for the merchant to check — never re-booked blind.
+  - **Auto sync** picks up only `not_synced` orders. A definite failure (validation, auth, duplicate) waits for a manual Sync, which uses a new key.
+  - **Address change after sync:** the order holds; once the new address is confirmed, `PATCH /orders/{id}` sends it and the order returns to Ready to Ship.
+  - **Tracking poller:** `GET /orders?updated_since=cursor` per workspace, at most every 5 minutes. A failed poll keeps the cursor. PostBus statuses move fulfillment only along allowed transitions (skipped BOOKED is stepped through). The AWB, tracking URL and booked/delivered times come only from PostBus. A PostBus order id is looked up within the workspace only.
+- `POST /api/commerce/orders/[orderId]/postbus` with `{action: sync | book | refresh, package?}`: agent+ for sync and refresh, admin+ for book. Responses carry status and blocker names only.
+- Migration 118 amended: `postbus_synced_address_id`, `postbus_order_operations.request`, `postbus_integrations.order_sync_cursor` / `order_sync_polled_at`.
+
+Known limits: NDR / RTO / out-for-delivery are never set (the PostBus order enum has no such statuses; see blocker 6). The PostBus push to `/api/postbus/notifications` carries no order id, so the Tracking Notifications toggle can't yet filter pushes per AI order — PostBus remains the only sender (Decision B).
+
 ## Decisions (answered 2026-12-03)
 
 - **A → PostBus endpoint.** Add a key-authenticated `GET /pincode/{pin}` to the PostBus Merchant API (PostBus repo, reusing `lib/india-post/pincode-directory`). Until it ships, Vachat checks only the PIN format and mandatory fields, and marks orders "Address Validation Required". It never reports a PIN as validated.
