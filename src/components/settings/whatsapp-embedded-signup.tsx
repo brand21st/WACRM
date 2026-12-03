@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -272,7 +273,9 @@ export function WhatsAppEmbeddedSignup({
     }
   }
 
-  const showConnectCard = Boolean(launch?.enabled);
+  // Shown even before Embedded Signup is configured, so admins learn
+  // coexistence exists and what it needs.
+  const showConnectCard = Boolean(launch);
   const showStatus = Boolean(status?.coexistence);
   if (!showConnectCard && !showStatus) return null;
 
@@ -305,6 +308,7 @@ export function WhatsAppEmbeddedSignup({
             <CardTitle className="flex items-center gap-2 text-foreground">
               <Smartphone className="size-4" />
               {t('statusTitle')}
+              <Badge variant="secondary">{t('coexistenceBadge')}</Badge>
             </CardTitle>
             <CardDescription className="text-muted-foreground">
               {t('statusDesc')}
@@ -392,7 +396,10 @@ export function WhatsAppEmbeddedSignup({
       {showConnectCard && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-foreground">{t('title')}</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-2 text-foreground">
+              {t('title')}
+              <Badge variant="secondary">{t('coexistenceBadge')}</Badge>
+            </CardTitle>
             <CardDescription className="text-muted-foreground">
               {t('description')}
             </CardDescription>
@@ -404,7 +411,9 @@ export function WhatsAppEmbeddedSignup({
               <li>{t('noteLimits')}</li>
               <li>{t('noteThroughput')}</li>
             </ul>
-            {canEdit ? (
+            {!launch?.enabled ? (
+              <p className="text-xs text-muted-foreground">{t('notConfigured')}</p>
+            ) : canEdit ? (
               <Button
                 className="h-11 w-full bg-[#1877F2] text-white hover:bg-[#166FE5]"
                 disabled={busy}
