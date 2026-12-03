@@ -336,3 +336,67 @@ DROP TRIGGER IF EXISTS postbus_order_operations_updated_at ON postbus_order_oper
 CREATE TRIGGER postbus_order_operations_updated_at
   BEFORE UPDATE ON postbus_order_operations
   FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at_118();
+
+-- ------------------------------------------------------------
+-- 8. Dashboard: Orders & Shipping metrics (slice 5)
+-- SECURITY INVOKER, so RLS still limits rows to the caller's workspace.
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.order_automation_metrics(
+  p_account_id uuid,
+  p_from timestamptz,
+  p_to timestamptz
+)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public
+AS $$
+  WITH o AS (
+    SELECT id, source, confirmation_status, address_status, postbus_order_id, fulfillment_status
+    FROM whatsapp_commerce_orders
+    WHERE account_id = p_account_id
+      AND status = 'automation'
+      AND created_at >= p_from
+      AND created_at < p_to
+  ),
+  booked AS (
+    SELECT DISTINCT ON (op.order_id) op.order_id, (op.created_by IS NULL) AS automatic
+    FROM postbus_order_operations op
+    JOIN o ON o.id = op.order_id
+    WHERE op.account_id = p_account_id
+      AND op.operation = 'book'
+      AND op.status = 'succeeded'
+      AND o.fulfillment_status IN ('booked', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'ndr', 'rto')
+    ORDER BY op.order_id, op.updated_at DESC
+  ),
+  sent AS (
+    SELECT a.confirmation_sent_at, a.confirmed_at
+    FROM commerce_order_addresses a
+    JOIN o ON o.id = a.order_id
+    WHERE a.account_id = p_account_id
+      AND a.confirmation_sent_at IS NOT NULL
+  )
+  SELECT jsonb_build_object(
+    'total_orders',            (SELECT count(*) FROM o),
+    'detected',                (SELECT count(*) FROM o WHERE source = 'ai_detected'),
+    'created_manually',        (SELECT count(*) FROM o WHERE source = 'manual'),
+    'confirmed',               (SELECT count(*) FROM o WHERE confirmation_status = 'confirmed'),
+    'addresses_pending',       (SELECT count(*) FROM o WHERE confirmation_status = 'confirmed' AND address_status IS DISTINCT FROM 'confirmed'),
+    'addresses_confirmed',     (SELECT count(*) FROM o WHERE address_status = 'confirmed'),
+    'synced',                  (SELECT count(*) FROM o WHERE postbus_order_id IS NOT NULL),
+    'fulfilled_auto',          (SELECT count(*) FROM booked WHERE automatic),
+    'fulfilled_manual',        (SELECT count(*) FROM booked WHERE NOT automatic),
+    'booking_failed',          (SELECT count(*) FROM o WHERE fulfillment_status = 'booking_failed'),
+    'delivered',               (SELECT count(*) FROM o WHERE fulfillment_status = 'delivered'),
+    'ndr',                     (SELECT count(*) FROM o WHERE fulfillment_status = 'ndr'),
+    'rto',                     (SELECT count(*) FROM o WHERE fulfillment_status = 'rto'),
+    'confirmations_sent',      (SELECT count(*) FROM sent),
+    'confirmations_confirmed', (SELECT count(*) FROM sent WHERE confirmed_at IS NOT NULL),
+    'avg_confirmation_seconds',(SELECT round(avg(extract(epoch FROM confirmed_at - confirmation_sent_at)))
+                                  FROM sent WHERE confirmed_at IS NOT NULL)
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.order_automation_metrics(uuid, timestamptz, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.order_automation_metrics(uuid, timestamptz, timestamptz) TO authenticated;

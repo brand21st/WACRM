@@ -66,6 +66,8 @@ interface Copy {
   alreadyConfirmed: string
   locked: string
   reminder: string
+  /** Merchant's "Request Address" — {ref} is the order id. */
+  askAddress: string
 }
 
 const COPY: Record<CustomerLanguage, Copy> = {
@@ -85,6 +87,7 @@ const COPY: Record<CustomerLanguage, Copy> = {
     alreadyConfirmed: 'Your address is already confirmed. ✅',
     locked: 'Your order is already being shipped, so the address can no longer be changed here. Our team will help you.',
     reminder: 'Reminder: please confirm your delivery address so we can ship your order.',
+    askAddress: 'To ship order {ref}, please send the delivery address: name, mobile, house / building, street / area, city, state and PIN code.',
   },
   ml: {
     title: '📦 ഡെലിവറി വിലാസം സ്ഥിരീകരിക്കുക',
@@ -102,6 +105,7 @@ const COPY: Record<CustomerLanguage, Copy> = {
     alreadyConfirmed: 'നിങ്ങളുടെ വിലാസം ഇതിനകം സ്ഥിരീകരിച്ചിട്ടുണ്ട്. ✅',
     locked: 'നിങ്ങളുടെ ഓർഡർ ഷിപ്പിംഗിലാണ്, അതിനാൽ ഇവിടെ വിലാസം മാറ്റാൻ കഴിയില്ല. ഞങ്ങളുടെ ടീം സഹായിക്കും.',
     reminder: 'ഓർമ്മപ്പെടുത്തൽ: ഓർഡർ അയയ്ക്കാൻ ദയവായി ഡെലിവറി വിലാസം സ്ഥിരീകരിക്കുക.',
+    askAddress: 'ഓർഡർ {ref} അയയ്ക്കാൻ ഡെലിവറി വിലാസം അയയ്ക്കുക: പേര്, മൊബൈൽ, വീട് / കെട്ടിടം, തെരുവ് / സ്ഥലം, നഗരം, സംസ്ഥാനം, പിൻ കോഡ്.',
   },
   ta: {
     title: '📦 டெலிவரி முகவரியை உறுதிப்படுத்தவும்',
@@ -119,6 +123,7 @@ const COPY: Record<CustomerLanguage, Copy> = {
     alreadyConfirmed: 'உங்கள் முகவரி ஏற்கனவே உறுதிப்படுத்தப்பட்டது. ✅',
     locked: 'உங்கள் ஆர்டர் ஏற்கனவே அனுப்பப்படுகிறது, எனவே இங்கு முகவரியை மாற்ற முடியாது. எங்கள் குழு உதவும்.',
     reminder: 'நினைவூட்டல்: உங்கள் ஆர்டரை அனுப்ப டெலிவரி முகவரியை உறுதிப்படுத்தவும்.',
+    askAddress: 'ஆர்டர் {ref} அனுப்ப டெலிவரி முகவரியை அனுப்பவும்: பெயர், மொபைல், வீடு / கட்டிடம், தெரு / பகுதி, நகரம், மாநிலம், பின் கோடு.',
   },
   hi: {
     title: '📦 अपना डिलीवरी पता कन्फर्म करें',
@@ -136,6 +141,7 @@ const COPY: Record<CustomerLanguage, Copy> = {
     alreadyConfirmed: 'आपका पता पहले ही कन्फर्म हो चुका है। ✅',
     locked: 'आपका ऑर्डर शिप हो रहा है, इसलिए यहाँ पता नहीं बदला जा सकता। हमारी टीम आपकी मदद करेगी।',
     reminder: 'रिमाइंडर: ऑर्डर भेजने के लिए कृपया अपना डिलीवरी पता कन्फर्म करें।',
+    askAddress: 'ऑर्डर {ref} भेजने के लिए कृपया डिलीवरी पता भेजें: नाम, मोबाइल, मकान / बिल्डिंग, गली / इलाका, शहर, राज्य और पिन कोड।',
   },
 }
 

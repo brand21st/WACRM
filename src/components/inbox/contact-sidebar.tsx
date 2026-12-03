@@ -16,6 +16,7 @@ import {
   Plus,
 } from "lucide-react";
 import { CustomerPaidBadges } from "./customer-paid-badges";
+import { OrderPanel } from "./order-panel";
 import { ChannelBadge, channelDisplayName } from "./channel-badge";
 import { ContactAvatarEditor } from "@/components/contacts/contact-avatar";
 import { Button } from "@/components/ui/button";
@@ -25,11 +26,14 @@ import { useTranslations } from "next-intl";
 
 interface ContactSidebarProps {
   contact: Contact | null;
+  /** Active conversation — order cards are per conversation. */
+  conversationId?: string | null;
   onContactUpdated?: (patch: Partial<Contact>) => void;
 }
 
 export function ContactSidebar({
   contact,
+  conversationId = null,
   onContactUpdated,
 }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
@@ -227,6 +231,14 @@ export function ContactSidebar({
               <div className="my-4 border-t border-border" />
             </>
           )}
+
+          {/* WhatsApp orders (order & shipping automation) */}
+          {conversationId && channel === "whatsapp" ? (
+            <>
+              <OrderPanel conversationId={conversationId} />
+              <div className="my-4 border-t border-border" />
+            </>
+          ) : null}
 
           {/* Tags */}
           <div>

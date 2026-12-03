@@ -146,6 +146,28 @@ Known limits: payment is a stated preference only (`prepaid`/`partial` stay `pen
 
 Known limits: NDR / RTO / out-for-delivery are never set (the PostBus order enum has no such statuses; see blocker 6). The PostBus push to `/api/postbus/notifications` carries no order id, so the Tracking Notifications toggle can't yet filter pushes per AI order — PostBus remains the only sender (Decision B).
 
+## Slice 5 — done (code)
+
+- **Inbox order card** (`src/components/inbox/order-panel.tsx`, mounted in `contact-sidebar.tsx` for WhatsApp chats): per order — reference, stage (one of the 20), items and total, payment mode and status, current address with its status and version, PostBus sync status and order number, AWB, hold reason, and the 9 actions:
+  - **Create Order** (agent+): catalog handle / SKU + quantity + payment mode; prices come from the catalog, and the merchant creating it counts as the confirmation.
+  - **Request Address** (agent+): localized text (en/ml/ta/hi), only inside the 24-hour window.
+  - **Edit Address** (agent+): a new address version from the merchant; the customer must confirm it again; locked after booking.
+  - **Request / Resend Confirmation** (agent+): the ✅/✏️ message; each send rotates the token so older buttons go stale.
+  - **Sync to PostBus**, **Retry Failed Sync** (agent+), **Book Shipment** (admin+, with an optional package override), **View Tracking** (opens the PostBus tracking link and refreshes status).
+  - Which buttons show is decided server-side (`src/lib/orders/order-view.ts`) from the same eligibility rules the background jobs use. PostBus buttons appear only after the Merchant API key passed its test.
+- **APIs:** `GET/POST /api/commerce/orders`, `POST /api/commerce/orders/[orderId]/actions`, plus slice 4's `/postbus`. Reads use the RLS-scoped client; writes always filter by the caller's workspace; every merchant action is audited with the acting user.
+- **Dashboard** (`src/components/dashboard/orders-shipping-section.tsx`): "Orders & Shipping" with a 7 / 30 / 90-day filter — detected and confirmed orders, pending and confirmed addresses, synced to PostBus, automatic vs manual bookings, failed bookings, delivered, NDR, RTO, address-confirmation rate and average confirmation time. Backed by `order_automation_metrics(account, from, to)` (SECURITY INVOKER, so RLS still applies). Hidden for workspaces with no automation orders in 90 days.
+- Strings in `Inbox.orders` and `Dashboard.orders` (en, ko).
+
+Known limits: average confirmation time is measured from the *latest* send (a resend restarts the clock). NDR / RTO stay 0 until PostBus exposes them (blocker 6).
+
+## Status after slice 5 — what's left outside this code
+
+1. **Apply migration 118** to the database (not applied anywhere yet), then run `supabase/ci/verify-schema.sql`.
+2. **PostBus PIN-directory endpoint** (Decision A, PostBus repo). Until it exists, PIN Validation ON keeps addresses at "needs check".
+3. **Settings per workspace:** paste and test the Merchant API key (scopes `orders:read/write`, `shipments:read/book`, `tracking:read`); map approved confirmation / reminder templates; set package defaults, service and pickup before enabling Automatic Fulfillment.
+4. **Live check** of the inbox card and dashboard against a database with migration 118 and a real PostBus sandbox key.
+
 ## Decisions (answered 2026-12-03)
 
 - **A → PostBus endpoint.** Add a key-authenticated `GET /pincode/{pin}` to the PostBus Merchant API (PostBus repo, reusing `lib/india-post/pincode-directory`). Until it ships, Vachat checks only the PIN format and mandatory fields, and marks orders "Address Validation Required". It never reports a PIN as validated.

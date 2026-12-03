@@ -180,7 +180,7 @@ export async function cancelOrderReminders(
   if (error) console.error('[orders] cancel reminders failed:', error.code)
 }
 
-async function resolveLanguage(db: Db, order: AutomationOrderRow): Promise<CustomerLanguage> {
+export async function resolveLanguage(db: Db, order: AutomationOrderRow): Promise<CustomerLanguage> {
   if (order.customer_language) return customerLanguage(order.customer_language)
   if (!order.contact_id) return 'en'
   const { data } = await db

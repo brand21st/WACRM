@@ -215,8 +215,14 @@ export async function upsertDraftOrder(
     items: RequestedItem[]
     paymentMode?: PaymentMode | null
     language?: string | null
+    /** Defaults to an AI-detected draft. */
+    source?: 'ai_detected' | 'manual'
+    actorUserId?: string | null
   },
 ): Promise<UpsertDraftResult> {
+  const actor = args.source === 'manual'
+    ? { actorType: 'merchant' as const, actorUserId: args.actorUserId ?? null }
+    : { actorType: 'ai' as const }
   const { lines, unresolved } = await resolveItems(db, args.accountId, args.items)
   if (!lines.length) return { ok: false, reason: 'nothing_resolved', unresolved }
   const total = orderTotalPaise({ subtotalPaise: subtotalPaise(lines) })
@@ -248,7 +254,7 @@ export async function upsertDraftOrder(
       accountId: args.accountId,
       orderId: existing.id,
       eventType: 'draft_items_updated',
-      actorType: 'ai',
+      ...actor,
       payload: { line_count: lines.length, total_paise: total, unresolved: unresolved.map((u) => u.reason) },
     })
     return { ok: true, orderRef: existing.reference_id, orderId: existing.id, created: false, lines, totalPaise: total, unresolved }
@@ -269,7 +275,7 @@ export async function upsertDraftOrder(
         conversation_id: args.conversationId,
         reference_id: ref,
         status: 'automation',
-        source: 'ai_detected',
+        source: args.source ?? 'ai_detected',
         currency,
         total_value: total,
         line_items: lines,
@@ -292,7 +298,7 @@ export async function upsertDraftOrder(
       accountId: args.accountId,
       orderId: row.id,
       eventType: 'draft_created',
-      actorType: 'ai',
+      ...actor,
       payload: { line_count: lines.length, total_paise: total, unresolved: unresolved.map((u) => u.reason) },
     })
     return { ok: true, orderRef: row.reference_id, orderId: row.id, created: true, lines, totalPaise: total, unresolved }
