@@ -90,7 +90,14 @@ State machine, address completeness, PIN mismatch, payment maths (COD / prepaid 
 4. PostBus sync + manual / automatic fulfillment + polling tracker + notifications.
 5. Inbox order card + actions, dashboard metrics, docs.
 
-## Decisions needed
+## Decisions (answered 2026-12-03)
+
+- **A → PostBus endpoint.** Add a key-authenticated `GET /pincode/{pin}` to the PostBus Merchant API (PostBus repo, reusing `lib/india-post/pincode-directory`). Until it ships, Vachat checks only the PIN format and mandatory fields, and marks orders "Address Validation Required". It never reports a PIN as validated.
+- **B → Keep PostBus push.** PostBus stays the only sender of booked / tracking WhatsApp messages. Vachat polls the Merchant API only to update order state in the inbox and dashboard. The "Tracking Notifications" toggle gates whether Vachat accepts those pushes for AI orders.
+- **C → Inferred continuation:** address collection → PIN validation → address confirmation (buttons) → payment → PostBus sync → manual / automatic booking → tracking notifications → delivered / NDR / RTO.
+- **D → Fixed advance amount** (₹, per workspace). COD remainder = total − captured advance, never below 0.
+
+## Original open questions
 
 - **A. PIN validation source:** (1) add a key-authenticated `GET /pincode/{pin}` to the PostBus Merchant API (a change in the PostBus repo, reusing `pincode-directory`). *Recommended.* (2) Call the public India Post directory API (`api.postalpincode.in`) from the Vachat backend.
 - **B. Tracking messages:** PostBus already pushes booked / in_transit / delivered WhatsApp templates through `/api/postbus/notifications`. Either keep that as the only sender (*recommended*, so the new "Tracking Notifications" toggle drives it for AI orders), or have Vachat send them from polling and suppress PostBus's push for Vachat-sourced orders.
