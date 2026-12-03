@@ -106,6 +106,21 @@ State machine, address completeness, PIN mismatch, payment maths (COD / prepaid 
 3. In Vachat, go to Settings → Integrations → PostBus → Order & Shipping Automation. Paste the key, leave the base URL empty to use `https://www.postbus.in/api/merchant/v1`, Save, then click Test Merchant API.
 4. Set the package defaults, India Post service and pickup before turning on Automatic Fulfillment.
 
+## Slice 2 — done (code)
+
+- `src/lib/orders/address.ts`: structured address, Indian mobile / PIN normalizers, mandatory fields, India Post limits (3–80 chars per line, ≤240 combined; mirrors PostBus `modules/india-post/spec.ts`), PostBus `line1`/`line2` mapping, address-book mapping.
+- `src/lib/orders/pin-validate.ts`: compares an address with India Post directory offices (state codes and aliases, city/district/post office). With **no lookup wired yet** (PostBus endpoint pending), PIN Validation ON → `validation_required` and OFF → format-only `valid`. It never claims a PIN is verified.
+- `src/lib/orders/confirm-message.ts`: reply ids `wac_oa:<ok|edit>:<random token>`, copy in en/ml/ta/hi (button titles ≤ 20 chars), template params, and STOP opt-out detection.
+- `src/lib/orders/confirm.ts`:
+  - `recordAddressVersion` validates, versions, supersedes older versions, and holds ready-to-ship orders when the address changes.
+  - `requestAddressConfirmation` sends an interactive message inside the 24-hour window or the mapped template outside it (otherwise the order holds with `confirmation_template_missing`). Each send rotates the token and schedules reminders.
+  - `handleOrderAddressReply` resolves the token per workspace and checks the conversation or contact. Confirm uses a conditional update (duplicates are no-ops), saves to the address book when allowed, and stops reminders. Edit supersedes the version, holds the shipment, and asks what to change. Both are refused after booking, and every outcome is audited without PII.
+- `src/lib/orders/reminders.ts`: drained every minute by `/api/automations/cron`. Each reminder is claimed before sending, re-sends the same token, and is cancelled on confirm, edit, resend, toggle off, no template outside the window, or STOP.
+- `src/lib/inbox/inbound-fanout.ts`: routes `wac_oa:` taps (the webhook HMAC check and wamid de-dupe already run upstream) and STOP messages.
+- Settings: new **confirmation template** and **reminder template** pickers (approved templates only).
+
+Not in this slice: the AI calling these services (slice 3), PostBus sync and booking (slice 4), and the inbox buttons (slice 5). Opt-out cancels pending reminders but isn't yet stored as a contact-level preference for future orders.
+
 ## Decisions (answered 2026-12-03)
 
 - **A → PostBus endpoint.** Add a key-authenticated `GET /pincode/{pin}` to the PostBus Merchant API (PostBus repo, reusing `lib/india-post/pincode-directory`). Until it ships, Vachat checks only the PIN format and mandatory fields, and marks orders "Address Validation Required". It never reports a PIN as validated.

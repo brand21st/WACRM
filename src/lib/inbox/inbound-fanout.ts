@@ -20,6 +20,8 @@ import {
   handleSavedAddressPickerReply,
 } from '@/lib/commerce/checkout'
 import { reopenClosedConversation } from '@/lib/conversations/reopen'
+import { handleOrderAddressReply, whatsappOrderMessenger } from '@/lib/orders/confirm'
+import { handleReminderOptOut, loadOrderAutomationSettings } from '@/lib/orders/reminders'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { engineSendTypingIndicator } from '@/lib/flows/meta-send'
 import { notifyAccountDevicesOfIncomingMessage } from '@/lib/notifications/expo-push'
@@ -198,9 +200,39 @@ export async function dispatchInboundFanout(args: InboundFanoutArgs): Promise<vo
       }
     }
 
+    // Order & Shipping Automation: versioned Confirm / Edit Address taps.
+    if (interactiveReplyId) {
+      try {
+        const outcome = await handleOrderAddressReply(
+          supabaseAdmin(),
+          whatsappOrderMessenger(supabaseAdmin(), accountId),
+          {
+            accountId,
+            conversationId: conversation.id,
+            contactId: contactRecord.id,
+            replyId: interactiveReplyId,
+            inboundWamid: metaMessageId,
+            loadSettings: () => loadOrderAutomationSettings(supabaseAdmin(), accountId),
+          },
+        )
+        if (outcome) commerceReplyHandled = true
+      } catch (err) {
+        console.error('[fanout] order address reply failed:', err instanceof Error ? err.name : 'error')
+        commerceReplyHandled = true
+      }
+    } else if (contentText) {
+      await handleReminderOptOut(supabaseAdmin(), {
+        accountId,
+        contactId: contactRecord.id,
+        text: contentText,
+      }).catch((err) => {
+        console.warn('[fanout] reminder opt-out failed:', err instanceof Error ? err.name : 'error')
+      })
+    }
+
     const addressFormReply =
       args.addressFormReply?.name === 'address_message' ? args.addressFormReply : null
-    if (addressFormReply?.response_json) {
+    if (!commerceReplyHandled && addressFormReply?.response_json) {
       commerceReplyHandled = await completeCommerceAddressFromForm({
         db: supabaseAdmin(),
         accountId,

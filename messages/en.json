@@ -2786,6 +2786,12 @@
           "reminderMinutes": "Reminder schedule (minutes)",
           "reminderHint": "Comma-separated, up to 5. Default 30, 360, 1440 (30 min, 6 h, 24 h).",
           "remindersInvalid": "Reminder schedule must be numbers separated by commas.",
+          "templates": {
+            "confirmation_template_name": "Confirmation template (outside 24-hour window)",
+            "reminder_template_name": "Reminder template (outside 24-hour window)",
+            "none": "None — only send inside the 24-hour window",
+            "hint": "Template body variables in order: 1 name, 2 order ID, 3 address, 4 PIN, 5 mobile, plus two quick-reply buttons (Confirm, Edit). Without a template, orders outside the window are held."
+          },
           "saveToAddressBook": "Save confirmed addresses to the customer's address book",
           "testMerchantApi": "Test Merchant API",
           "save": "Save automation",

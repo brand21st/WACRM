@@ -46,6 +46,13 @@ export interface OrderAutomationSettings {
   partial_advance_paise: number | null
   /** Save customer-confirmed addresses to the contact's address book. */
   save_to_address_book: boolean
+  /**
+   * Approved templates used outside the 24-hour service window.
+   * Body {{1}} name, {{2}} order id, {{3}} address, {{4}} PIN,
+   * {{5}} mobile; buttons 0/1 = quick replies Confirm / Edit.
+   */
+  confirmation_template_name: string | null
+  reminder_template_name: string | null
 }
 
 export const DEFAULT_REMINDER_MINUTES = [30, 360, 1440] as const
@@ -71,7 +78,15 @@ export function defaultOrderAutomationSettings(): OrderAutomationSettings {
     pickup_configured: false,
     partial_advance_paise: null,
     save_to_address_book: true,
+    confirmation_template_name: null,
+    reminder_template_name: null,
   }
+}
+
+const TEMPLATE_NAME = /^[a-z0-9_]{1,512}$/
+
+function templateName(raw: unknown): string | null {
+  return typeof raw === 'string' && TEMPLATE_NAME.test(raw.trim()) ? raw.trim() : null
 }
 
 function record(raw: unknown): Record<string, unknown> | null {
@@ -131,6 +146,8 @@ export function parseOrderAutomationSettings(raw: unknown): OrderAutomationSetti
   if (typeof o.save_to_address_book === 'boolean') {
     out.save_to_address_book = o.save_to_address_book
   }
+  out.confirmation_template_name = templateName(o.confirmation_template_name)
+  out.reminder_template_name = templateName(o.reminder_template_name)
   return out
 }
 
@@ -222,6 +239,13 @@ export function validateOrderAutomationInput(
     positiveInt(o.partial_advance_paise, MAX_ADVANCE_PAISE) == null
   ) {
     return { ok: false, error: 'Partial advance must be between ₹0.01 and ₹1,00,000', field: 'partial_advance_paise' }
+  }
+
+  for (const field of ['confirmation_template_name', 'reminder_template_name'] as const) {
+    const v = o[field]
+    if (v != null && v !== '' && templateName(v) == null) {
+      return { ok: false, error: 'Template names use lowercase letters, digits and _', field }
+    }
   }
 
   const settings = parseOrderAutomationSettings(o)

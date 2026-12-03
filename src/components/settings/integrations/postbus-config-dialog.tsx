@@ -350,7 +350,11 @@ export function PostBusConfigDialog({
             )}
 
             {platformSender ? null : (
-              <PostBusOrderAutomationSection open={open} canEdit={canEdit} />
+              <PostBusOrderAutomationSection
+                open={open}
+                canEdit={canEdit}
+                approvedTemplates={approved}
+              />
             )}
           </div>
         )}

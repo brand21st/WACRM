@@ -13,6 +13,15 @@ vi.mock('@/lib/ai/follow-up', () => ({
     drainDueConversationFollowUps(...args),
 }))
 
+const drainDueAddressReminders = vi.fn()
+vi.mock('@/lib/orders/reminders', () => ({
+  drainDueAddressReminders: (...args: unknown[]) => drainDueAddressReminders(...args),
+}))
+
+vi.mock('@/lib/orders/confirm', () => ({
+  whatsappOrderMessenger: () => ({}),
+}))
+
 vi.mock('@/lib/automations/engine', () => ({
   resumePendingExecution: (...args: unknown[]) => resumePendingExecution(...args),
 }))
@@ -37,6 +46,7 @@ function pendingQuery(result: { data: unknown[] | null; error: unknown }) {
 
 beforeEach(() => {
   drainDueConversationFollowUps.mockResolvedValue({ processed: 1 })
+  drainDueAddressReminders.mockResolvedValue({ due: 2, sent: 2, cancelled: 0, failed: 0 })
   resumePendingExecution.mockResolvedValue(undefined)
   from.mockReturnValue(pendingQuery({ data: [], error: null }))
 })
@@ -62,7 +72,8 @@ describe('GET /api/automations/cron', () => {
       }),
     )
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ processed: 0, followUps: 1 })
+    expect(await res.json()).toEqual({ processed: 0, followUps: 1, orderReminders: 2 })
+    expect(drainDueAddressReminders).toHaveBeenCalled()
     expect(drainDueConversationFollowUps).toHaveBeenCalled()
     expect(resumePendingExecution).not.toHaveBeenCalled()
   })

@@ -2786,6 +2786,12 @@
           "reminderMinutes": "리마인더 일정 (분)",
           "reminderHint": "쉼표로 구분, 최대 5개. 기본값 30, 360, 1440 (30분, 6시간, 24시간).",
           "remindersInvalid": "리마인더 일정은 쉼표로 구분된 숫자여야 합니다.",
+          "templates": {
+            "confirmation_template_name": "확인 템플릿 (24시간 창 밖)",
+            "reminder_template_name": "리마인더 템플릿 (24시간 창 밖)",
+            "none": "없음 — 24시간 창 안에서만 전송",
+            "hint": "템플릿 본문 변수 순서: 1 이름, 2 주문 ID, 3 주소, 4 PIN, 5 휴대폰, 빠른 답장 버튼 2개(확인, 수정). 템플릿이 없으면 창 밖의 주문은 보류됩니다."
+          },
           "saveToAddressBook": "확인된 주소를 고객 주소록에 저장",
           "testMerchantApi": "Merchant API 테스트",
           "save": "자동화 저장",

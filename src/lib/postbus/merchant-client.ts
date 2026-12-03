@@ -107,16 +107,16 @@ export interface MerchantIdentity {
   capabilities: string[]
 }
 
+/** PostBus `Address` schema (openapi.yaml): no separate landmark/district. */
 export interface MerchantAddress {
+  name?: string
+  phone?: string
   line1: string
   line2?: string
-  landmark?: string
   city: string
-  district?: string
   state: string
   pincode: string
   country?: string
-  phone?: string
 }
 
 export interface MerchantCreateOrder {

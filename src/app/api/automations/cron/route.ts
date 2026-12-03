@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server'
 import { drainDueConversationFollowUps } from '@/lib/ai/follow-up'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { resumePendingExecution } from '@/lib/automations/engine'
+import { whatsappOrderMessenger } from '@/lib/orders/confirm'
+import { drainDueAddressReminders } from '@/lib/orders/reminders'
 import type { AutomationContext } from '@/lib/automations/engine'
 
 /**
@@ -36,6 +38,12 @@ export async function GET(request: Request) {
   }
 
   const admin = supabaseAdmin()
+  const orderReminders = await drainDueAddressReminders(admin, (accountId) =>
+    whatsappOrderMessenger(admin, accountId),
+  ).catch((err) => {
+    console.error('[automations/cron] order reminder drain failed:', err instanceof Error ? err.name : 'error')
+    return { sent: 0 }
+  })
   const followUps = await drainDueConversationFollowUps(admin).catch((err) => {
     console.error('[automations/cron] follow-up drain failed:', err)
     return { processed: 0 }
@@ -51,7 +59,7 @@ export async function GET(request: Request) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!due || due.length === 0) {
-    return NextResponse.json({ processed: 0, followUps: followUps.processed })
+    return NextResponse.json({ processed: 0, followUps: followUps.processed, orderReminders: orderReminders.sent })
   }
 
   let processed = 0
@@ -82,5 +90,5 @@ export async function GET(request: Request) {
     processed++
   }
 
-  return NextResponse.json({ processed, followUps: followUps.processed })
+  return NextResponse.json({ processed, followUps: followUps.processed, orderReminders: orderReminders.sent })
 }

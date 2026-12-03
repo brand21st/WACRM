@@ -40,9 +40,11 @@ function numOrNull(value: string): number | null {
 export function PostBusOrderAutomationSection({
   open,
   canEdit,
+  approvedTemplates,
 }: {
   open: boolean
   canEdit: boolean
+  approvedTemplates: Array<{ name: string; language: string }>
 }) {
   const t = useTranslations('Settings.integrations.postbus.orderAutomation')
   const [loading, setLoading] = useState(false)
@@ -347,6 +349,30 @@ export function PostBusOrderAutomationSection({
           />
           <p className="text-xs text-muted-foreground">{t('reminderHint')}</p>
         </div>
+        {(['confirmation_template_name', 'reminder_template_name'] as const).map((field) => (
+          <div key={field} className="space-y-1">
+            <Label htmlFor={`pb-oa-${field}`} className="text-xs">
+              {t(`templates.${field}`)}
+            </Label>
+            <select
+              id={`pb-oa-${field}`}
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              value={settings[field] ?? ''}
+              disabled={locked}
+              onChange={(e) =>
+                setSettings((prev) => ({ ...prev, [field]: e.target.value || null }))
+              }
+            >
+              <option value="">{t('templates.none')}</option>
+              {[...new Set(approvedTemplates.map((tpl) => tpl.name))].map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ))}
+        <p className="text-xs text-muted-foreground">{t('templates.hint')}</p>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="pb-oa-book" className="text-sm">
             {t('saveToAddressBook')}
