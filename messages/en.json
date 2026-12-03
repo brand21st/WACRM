@@ -2523,7 +2523,11 @@
       "callingEnabledToast": "Inbound calling enabled.",
       "callingDisabledToast": "Inbound calling disabled.",
       "callingHubLink": "Managed in WhatsApp Calling",
-      "metaDocs": "Meta WhatsApp API Documentation"
+      "metaDocs": "Meta WhatsApp API Documentation",
+      "showToken": "Show access token",
+      "hideToken": "Hide access token",
+      "copy": "Copy",
+      "copyWebhookUrl": "Copy webhook URL"
     },
     "whatsappSignup": {
       "title": "Connect with Facebook",

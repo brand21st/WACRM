@@ -2523,7 +2523,11 @@
       "callingEnabledToast": "수신 통화가 켜졌습니다.",
       "callingDisabledToast": "수신 통화가 꺼졌습니다.",
       "callingHubLink": "WhatsApp 통화에서 관리",
-      "metaDocs": "Meta WhatsApp API 문서"
+      "metaDocs": "Meta WhatsApp API 문서",
+      "showToken": "액세스 토큰 표시",
+      "hideToken": "액세스 토큰 숨기기",
+      "copy": "복사",
+      "copyWebhookUrl": "웹훅 URL 복사"
     },
     "whatsappSignup": {
       "title": "Facebook으로 연결",
