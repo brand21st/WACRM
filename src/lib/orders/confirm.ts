@@ -93,7 +93,7 @@ export function whatsappOrderMessenger(db: Db, accountId: string): OrderMessenge
 }
 
 export const ORDER_COLUMNS =
-  'id, account_id, contact_id, conversation_id, reference_id, source, confirmation_status, address_status, payment_mode, payment_status, postbus_sync_status, fulfillment_status, current_address_id, customer_language, hold_reason'
+  'id, account_id, contact_id, conversation_id, reference_id, source, confirmation_status, confirmation_requested_at, address_status, payment_mode, payment_status, postbus_sync_status, fulfillment_status, current_address_id, customer_language, hold_reason'
 
 export interface AutomationOrderRow {
   id: string
@@ -103,6 +103,7 @@ export interface AutomationOrderRow {
   reference_id: string
   source: string
   confirmation_status: string | null
+  confirmation_requested_at?: string | null
   address_status: string | null
   payment_mode: string | null
   payment_status: string | null

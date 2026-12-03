@@ -121,6 +121,16 @@ State machine, address completeness, PIN mismatch, payment maths (COD / prepaid 
 
 Not in this slice: the AI calling these services (slice 3), PostBus sync and booking (slice 4), and the inbox buttons (slice 5). Opt-out cancels pending reminders but isn't yet stored as a contact-level preference for future orders.
 
+## Slice 3 — done (code)
+
+- `src/lib/orders/draft.ts`: catalog-resolved draft orders. Product, variant, and unit price come only from the catalog (`lookupCatalogProduct`, which is scoped to the workspace). An ambiguous variant returns `variant_required` with the options; a missing price leaves the item unresolved and is never guessed. Drafts use legacy `status = 'automation'` (so the Meta-cart checkout never sees them), `source = 'ai_detected'`, references `VC-XXXXXXXXXX`, and at most 5 open drafts per chat. Editing items resets the summary.
+- Confirmation guard (`confirmOrderFromCustomer`): an order is confirmed only if (1) the backend recorded the summary (`confirmation_requested_at`) **before** this AI turn began, (2) the customer's own current message is an explicit yes (narrow en/ml/ta/hi regex; "yes but…" is rejected), and (3) a payment mode is set. The model's opinion is not an input.
+- `src/lib/orders/ai-tools.ts`: `get_active_orders` (with saved-address summaries), `record_order_details`, `request_order_confirmation`, `confirm_order`, `record_address_fields`, and `get_order_status`. Tools are bound only when Auto Order Detection or AI Address Collection is on. The address tool merges with the current version or a chosen saved address, reports only the fields still missing, prefills the mobile from WhatsApp only when the customer says so, and sends the Confirm/Edit message only for a confirmed order with a valid address. Results never include credentials or full mobiles.
+- `src/lib/ai/auto-reply.ts`: order tools are merged with the catalog tools, and strict order rules are appended to the prompt (also on the full-agent retry): no fabricated prices, payments, or shipments; no confirmation on the customer's behalf; don't re-ask known fields; reply in the customer's language.
+- Migration 118 amended: `confirmation_requested_at` and legacy status `automation`.
+
+Known limits: payment is a stated preference only (`prepaid`/`partial` stay `pending` until a trusted payment event exists); the PIN directory is still pending (PIN Validation ON → `pending_review`).
+
 ## Decisions (answered 2026-12-03)
 
 - **A → PostBus endpoint.** Add a key-authenticated `GET /pincode/{pin}` to the PostBus Merchant API (PostBus repo, reusing `lib/india-post/pincode-directory`). Until it ships, Vachat checks only the PIN format and mandatory fields, and marks orders "Address Validation Required". It never reports a PIN as validated.

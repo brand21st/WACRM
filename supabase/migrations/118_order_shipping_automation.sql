@@ -66,6 +66,25 @@ ALTER TABLE whatsapp_commerce_orders
   ADD COLUMN IF NOT EXISTS booked_at timestamptz,
   ADD COLUMN IF NOT EXISTS delivered_at timestamptz;
 
+ALTER TABLE whatsapp_commerce_orders
+  ADD COLUMN IF NOT EXISTS confirmation_requested_at timestamptz;
+
+-- Automation orders use legacy status 'automation' so the Meta-cart
+-- checkout queries (which look for status = 'pending') never see them.
+ALTER TABLE whatsapp_commerce_orders
+  DROP CONSTRAINT IF EXISTS whatsapp_commerce_orders_status_check;
+ALTER TABLE whatsapp_commerce_orders
+  ADD CONSTRAINT whatsapp_commerce_orders_status_check
+  CHECK (status IN (
+    'pending',
+    'processing',
+    'partially_shipped',
+    'shipped',
+    'completed',
+    'canceled',
+    'automation'
+  ));
+
 DO $$ BEGIN
   ALTER TABLE whatsapp_commerce_orders ADD CONSTRAINT whatsapp_commerce_orders_source_check
     CHECK (source IN ('meta_cart', 'ai_detected', 'manual'));
