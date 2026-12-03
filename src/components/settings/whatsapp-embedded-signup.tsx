@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -272,7 +273,9 @@ export function WhatsAppEmbeddedSignup({
     }
   }
 
-  const showConnectCard = Boolean(launch?.enabled);
+  // Shown even before Embedded Signup is configured, so admins learn
+  // coexistence exists and what it needs.
+  const showConnectCard = Boolean(launch);
   const showStatus = Boolean(status?.coexistence);
   if (!showConnectCard && !showStatus) return null;
 
@@ -302,9 +305,10 @@ export function WhatsAppEmbeddedSignup({
       {showStatus && status && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-foreground">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-foreground">
               <Smartphone className="size-4" />
               {t('statusTitle')}
+              <Badge variant="secondary">{t('coexistenceBadge')}</Badge>
             </CardTitle>
             <CardDescription className="text-muted-foreground">
               {t('statusDesc')}
@@ -312,8 +316,8 @@ export function WhatsAppEmbeddedSignup({
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
             {status.partner_removed_at ? (
-              <Alert className="border-amber-600/40 bg-amber-950/30">
-                <AlertTriangle className="size-4 text-amber-400" />
+              <Alert className="border-amber-300 bg-amber-50 dark:border-amber-600/40 dark:bg-amber-950/30">
+                <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" />
                 <AlertTitle>{t('disconnectedTitle')}</AlertTitle>
                 <AlertDescription className="text-muted-foreground">
                   {t('disconnectedDesc', {
@@ -363,15 +367,15 @@ export function WhatsAppEmbeddedSignup({
                 </>
               )}
               {status.history_sync_error && (
-                <p className="text-xs text-red-500">{status.history_sync_error}</p>
+                <p className="text-xs text-red-600 dark:text-red-500">{status.history_sync_error}</p>
               )}
             </div>
 
             {canEdit && missingRequest && status.sync_window_open && (
               <Button
-                size="sm"
                 variant="outline"
                 disabled={retrying}
+                className="h-11 w-full sm:h-8 sm:w-auto"
                 onClick={() => void retrySync()}
               >
                 {retrying ? (
@@ -392,19 +396,24 @@ export function WhatsAppEmbeddedSignup({
       {showConnectCard && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-foreground">{t('title')}</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-2 text-foreground">
+              {t('title')}
+              <Badge variant="secondary">{t('coexistenceBadge')}</Badge>
+            </CardTitle>
             <CardDescription className="text-muted-foreground">
               {t('description')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+            <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground sm:text-sm">
               <li>{t('noteVersion')}</li>
               <li>{t('noteSync')}</li>
               <li>{t('noteLimits')}</li>
               <li>{t('noteThroughput')}</li>
             </ul>
-            {canEdit ? (
+            {!launch?.enabled ? (
+              <p className="rounded-md border border-dashed border-border bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">{t('notConfigured')}</p>
+            ) : canEdit ? (
               <Button
                 className="h-11 w-full bg-[#1877F2] text-white hover:bg-[#166FE5]"
                 disabled={busy}

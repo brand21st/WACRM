@@ -39,6 +39,12 @@ const MASKED_TOKEN = '••••••••••••••••';
 type ConnectionStatus = 'connected' | 'disconnected' | 'unknown';
 type ResetReason = 'token_corrupted' | 'meta_api_error' | null;
 
+// Taller fields and buttons on phones (44px touch targets, 16px text so
+// iOS Safari doesn't zoom on focus); compact again from the sm breakpoint.
+const FIELD_CLASS =
+  'h-11 text-base sm:h-9 sm:text-sm bg-muted border-border text-foreground placeholder:text-muted-foreground';
+const ACTION_CLASS = 'h-11 w-full sm:h-9 sm:w-auto';
+
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const supabase = createClient();
@@ -458,9 +464,9 @@ export function WhatsAppConfig() {
         title={t("title")}
         description={t("description")}
       />
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       {/* Main config form */}
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         {/* Embedded Signup + WhatsApp Business app coexistence */}
         <WhatsAppEmbeddedSignup
           canEdit={canEditSettings}
@@ -471,21 +477,21 @@ export function WhatsAppConfig() {
 
         {/* Corrupted-token reset banner */}
         {showResetBanner && (
-          <Alert className="bg-amber-950/40 border-amber-600/40">
+          <Alert className="border-amber-300 bg-amber-50 dark:border-amber-600/40 dark:bg-amber-950/40">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="size-5 text-amber-400 mt-0.5 shrink-0" />
+              <AlertTriangle className="size-5 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
               <div className="flex-1">
-                <AlertTitle className="text-amber-200 mb-1">
+                <AlertTitle className="text-amber-900 dark:text-amber-200 mb-1">
                   Stored token can&apos;t be decrypted
                 </AlertTitle>
-                <AlertDescription className="text-amber-100/80 text-sm">
+                <AlertDescription className="text-amber-800 dark:text-amber-100/80 text-sm">
                   {statusMessage}
                 </AlertDescription>
                 <Button
                   onClick={handleReset}
                   disabled={resetting}
                   size="sm"
-                  className="mt-3 bg-amber-600 hover:bg-amber-700 text-white"
+                  className="mt-3 h-11 w-full sm:h-8 sm:w-auto bg-amber-600 hover:bg-amber-700 text-white"
                 >
                   {resetting ? (
                     <>
@@ -510,7 +516,7 @@ export function WhatsAppConfig() {
             {connectionStatus === 'connected' ? (
               <CheckCircle2 className="size-4 text-primary" />
             ) : (
-              <XCircle className="size-4 text-red-500" />
+              <XCircle className="size-4 text-red-600 dark:text-red-500" />
             )}
             <AlertTitle className="text-foreground mb-0">
               {connectionStatus === 'connected' ? t('credentialsValid') : t('notConnected')}
@@ -533,20 +539,23 @@ export function WhatsAppConfig() {
           <Alert
             className={
               isRegistered
-                ? 'bg-emerald-950/30 border-emerald-700/50'
-                : 'bg-amber-950/30 border-amber-700/50'
+                ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-700/50 dark:bg-emerald-950/30'
+                : 'border-amber-300 bg-amber-50 dark:border-amber-700/50 dark:bg-amber-950/30'
             }
           >
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
                 {isRegistered ? (
-                  <CheckCircle2 className="size-4 text-emerald-400" />
+                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 ) : (
-                  <AlertTriangle className="size-4 text-amber-400" />
+                  <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
                 )}
                 <AlertTitle
                   className={
-                    'mb-0 ' + (isRegistered ? 'text-emerald-200' : 'text-amber-200')
+                    'mb-0 ' +
+                    (isRegistered
+                      ? 'text-emerald-900 dark:text-emerald-200'
+                      : 'text-amber-900 dark:text-amber-200')
                   }
                 >
                   {isRegistered
@@ -559,7 +568,7 @@ export function WhatsAppConfig() {
                 size="sm"
                 onClick={handleVerifyRegistration}
                 disabled={verifyingRegistration}
-                className="border-border bg-transparent text-foreground hover:bg-muted h-7"
+                className="h-11 w-full shrink-0 border-border bg-background/60 text-foreground hover:bg-muted sm:h-8 sm:w-auto"
               >
                 {verifyingRegistration ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -583,7 +592,7 @@ export function WhatsAppConfig() {
               ) : lastRegistrationError ? (
                 <>
                   {t('lastAttemptFailed')}
-                  <span className="text-red-300">
+                  <span className="text-red-600 dark:text-red-300">
                     &quot;{lastRegistrationError}&quot;
                   </span>
                   . {t('retryHint')}
@@ -594,10 +603,10 @@ export function WhatsAppConfig() {
             </AlertDescription>
 
             {registrationProbe && (
-              <div className="mt-3 rounded border border-border bg-card/60 px-3 py-2 space-y-1.5 text-[11px]">
+              <div className="mt-3 rounded border border-border bg-card/60 px-3 py-2 space-y-1.5 text-xs">
                 <p className="font-medium text-foreground">
                   {t('diagnosticLastRun')}
-                  <span className={registrationProbe.live ? 'text-emerald-400' : 'text-amber-400'}>
+                  <span className={registrationProbe.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
                     {registrationProbe.live ? t('live') : t('notLive')}
                   </span>
                 </p>
@@ -605,18 +614,18 @@ export function WhatsAppConfig() {
                   {Object.entries(registrationProbe.checks).map(([k, v]) => (
                     <li key={k} className="flex items-center gap-1.5">
                       {v === true ? (
-                        <CheckCircle2 className="size-3 text-emerald-400 shrink-0" />
+                        <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       ) : v === false ? (
-                        <XCircle className="size-3 text-red-400 shrink-0" />
+                        <XCircle className="size-3 text-red-600 dark:text-red-400 shrink-0" />
                       ) : (
                         <span className="size-3 rounded-full border border-border shrink-0" />
                       )}
-                      <code className="text-muted-foreground">{k}</code>
+                      <code className="break-all text-muted-foreground">{k}</code>
                     </li>
                   ))}
                 </ul>
                 {(registrationProbe.errors ?? []).length > 0 && (
-                  <ul className="pt-1 space-y-0.5 text-red-300">
+                  <ul className="pt-1 space-y-0.5 text-red-600 dark:text-red-300">
                     {registrationProbe.errors?.map((e, i) => (
                       <li key={i}>• {e}</li>
                     ))}
@@ -637,31 +646,34 @@ export function WhatsAppConfig() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('phoneNumberId')}</Label>
+              <Label htmlFor="wa-phone-number-id" className="text-muted-foreground">{t('phoneNumberId')}</Label>
               <Input
+                id="wa-phone-number-id"
                 placeholder="e.g. 100234567890123"
                 value={phoneNumberId}
                 onChange={(e) => setPhoneNumberId(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                className={FIELD_CLASS}
               />
             </div>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('wabaId')}</Label>
+              <Label htmlFor="wa-waba-id" className="text-muted-foreground">{t('wabaId')}</Label>
               <Input
+                id="wa-waba-id"
                 placeholder="e.g. 100234567890456"
                 value={wabaId}
                 onChange={(e) => setWabaId(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                className={FIELD_CLASS}
               />
             </div>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('accessToken')}</Label>
+              <Label htmlFor="wa-access-token" className="text-muted-foreground">{t('accessToken')}</Label>
               <div className="relative">
                 <Input
                   type={showToken ? 'text' : 'password'}
-                  placeholder={t('accessTokenPlaceholder')}
+                  id="wa-access-token"
+                placeholder={t('accessTokenPlaceholder')}
                   value={accessToken}
                   onChange={(e) => {
                     setAccessToken(e.target.value);
@@ -673,12 +685,14 @@ export function WhatsAppConfig() {
                       setTokenEdited(true);
                     }
                   }}
-                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
+                  className={`${FIELD_CLASS} pr-12`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowToken(!showToken)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  aria-label={showToken ? t('hideToken') : t('showToken')}
+                  aria-pressed={showToken}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {showToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
@@ -691,12 +705,13 @@ export function WhatsAppConfig() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('metaAppId')}</Label>
+              <Label htmlFor="wa-meta-app-id" className="text-muted-foreground">{t('metaAppId')}</Label>
               <Input
+                id="wa-meta-app-id"
                 placeholder="e.g. 2214291822771907"
                 value={metaAppId}
                 onChange={(e) => setMetaAppId(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                className={FIELD_CLASS}
               />
               <p className="text-xs text-muted-foreground">
                 {t('metaAppIdHint')}
@@ -704,9 +719,10 @@ export function WhatsAppConfig() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('metaAppSecret')}</Label>
+              <Label htmlFor="wa-meta-app-secret" className="text-muted-foreground">{t('metaAppSecret')}</Label>
               <Input
                 type="password"
+                id="wa-meta-app-secret"
                 placeholder={t('metaAppSecretPlaceholder')}
                 value={metaAppSecret}
                 onChange={(e) => {
@@ -719,7 +735,7 @@ export function WhatsAppConfig() {
                     setMetaSecretEdited(true);
                   }
                 }}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                className={FIELD_CLASS}
               />
               <p className="text-xs text-muted-foreground">
                 {t('metaAppSecretHint')}
@@ -727,12 +743,13 @@ export function WhatsAppConfig() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('webhookVerifyToken')}</Label>
+              <Label htmlFor="wa-verify-token" className="text-muted-foreground">{t('webhookVerifyToken')}</Label>
               <Input
+                id="wa-verify-token"
                 placeholder={t('webhookVerifyTokenPlaceholder')}
                 value={verifyToken}
                 onChange={(e) => setVerifyToken(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                className={FIELD_CLASS}
               />
               <p className="text-xs text-muted-foreground">
                 {t('webhookVerifyTokenHint')}
@@ -740,7 +757,7 @@ export function WhatsAppConfig() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">
+              <Label htmlFor="wa-two-step-pin" className="text-muted-foreground">
                 {t('twoStepPin')}
                 <span className="ml-1 text-muted-foreground">{t('optional')}</span>
               </Label>
@@ -748,12 +765,13 @@ export function WhatsAppConfig() {
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
+                id="wa-two-step-pin"
                 placeholder={t('pinPlaceholder')}
                 value={pin}
                 onChange={(e) =>
                   setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
                 }
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
+                className={`${FIELD_CLASS} tracking-widest`}
               />
               <p className="text-xs text-muted-foreground leading-relaxed">
                 <span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />
@@ -772,20 +790,23 @@ export function WhatsAppConfig() {
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('webhookUrl')}</Label>
+              <Label htmlFor="wa-webhook-url" className="text-muted-foreground">{t('webhookUrl')}</Label>
               <div className="flex gap-2">
                 <Input
+                  id="wa-webhook-url"
                   readOnly
                   value={webhookUrl}
-                  className="bg-muted border-border text-muted-foreground font-mono text-sm"
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="h-11 min-w-0 bg-muted border-border text-muted-foreground font-mono text-sm sm:h-9"
                 />
                 <Button
                   variant="outline"
-                  size="icon"
                   onClick={handleCopyWebhookUrl}
-                  className="shrink-0 border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                  aria-label={t('copyWebhookUrl')}
+                  className="h-11 min-w-11 shrink-0 border-border text-muted-foreground hover:text-foreground hover:bg-muted sm:h-9"
                 >
                   <Copy className="size-4" />
+                  <span className="hidden sm:inline">{t('copy')}</span>
                 </Button>
               </div>
             </div>
@@ -804,8 +825,8 @@ export function WhatsAppConfig() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center justify-between gap-4 rounded-md border border-border p-3">
-                <div>
+              <div className="flex items-start justify-between gap-4 rounded-md border border-border p-3 sm:items-center">
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground">
                     {t('mirrorInbound')}
                   </p>
@@ -843,7 +864,7 @@ export function WhatsAppConfig() {
               </p>
               <Link
                 href="/calling/settings"
-                className="inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
+                className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline sm:min-h-0"
               >
                 {t('callingHubLink')}
               </Link>
@@ -855,11 +876,11 @@ export function WhatsAppConfig() {
         )}
 
         {/* Action Buttons */}
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <Button
             onClick={handleSave}
             disabled={saving}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground"
+            className={`${ACTION_CLASS} bg-primary hover:bg-primary/90 text-primary-foreground`}
           >
             {saving ? (
               <>
@@ -874,7 +895,7 @@ export function WhatsAppConfig() {
             variant="outline"
             onClick={handleTestConnection}
             disabled={testing || !config}
-            className="border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+            className={`${ACTION_CLASS} border-border text-muted-foreground hover:text-foreground hover:bg-muted`}
           >
             {testing ? (
               <>
@@ -893,7 +914,7 @@ export function WhatsAppConfig() {
               variant="outline"
               onClick={handleReset}
               disabled={resetting}
-              className="border-red-900 text-red-400 hover:text-red-300 hover:bg-red-950/40"
+              className={`${ACTION_CLASS} border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40 dark:hover:text-red-300 sm:ml-auto`}
             >
               {resetting ? (
                 <>
@@ -912,7 +933,7 @@ export function WhatsAppConfig() {
       </div>
 
       {/* Setup Instructions Sidebar */}
-      <div>
+      <div className="xl:sticky xl:top-4 xl:self-start">
         <Card>
           <CardHeader>
             <CardTitle className="text-foreground text-base">{t('setupInstructions')}</CardTitle>
@@ -923,14 +944,14 @@ export function WhatsAppConfig() {
           <CardContent>
             <Accordion>
               <AccordionItem className="border-border">
-                <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                  <span className="flex items-center gap-2">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span>
+                <AccordionTrigger className="min-h-11 items-center text-muted-foreground hover:text-foreground hover:no-underline">
+                  <span className="flex items-center gap-2 text-left">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span>
                     {t('step1')}
                   </span>
                 </AccordionTrigger>
                 <AccordionContent className="text-muted-foreground">
-                  <ol className="list-decimal list-inside space-y-1 text-sm">
+                  <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
                     <li dangerouslySetInnerHTML={{ __html: t('step1_1') }} />
                     <li>{t('step1_2')}</li>
                     <li>{t('step1_3')}</li>
@@ -940,14 +961,14 @@ export function WhatsAppConfig() {
               </AccordionItem>
 
               <AccordionItem className="border-border">
-                <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                  <span className="flex items-center gap-2">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</span>
+                <AccordionTrigger className="min-h-11 items-center text-muted-foreground hover:text-foreground hover:no-underline">
+                  <span className="flex items-center gap-2 text-left">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</span>
                     {t('step2')}
                   </span>
                 </AccordionTrigger>
                 <AccordionContent className="text-muted-foreground">
-                  <ol className="list-decimal list-inside space-y-1 text-sm">
+                  <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
                     <li>{t('step2_1')}</li>
                     <li>{t('step2_2')}</li>
                     <li>{t('step2_3')}</li>
@@ -956,14 +977,14 @@ export function WhatsAppConfig() {
               </AccordionItem>
 
               <AccordionItem className="border-border">
-                <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                  <span className="flex items-center gap-2">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">3</span>
+                <AccordionTrigger className="min-h-11 items-center text-muted-foreground hover:text-foreground hover:no-underline">
+                  <span className="flex items-center gap-2 text-left">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">3</span>
                     {t('step3')}
                   </span>
                 </AccordionTrigger>
                 <AccordionContent className="text-muted-foreground">
-                  <ol className="list-decimal list-inside space-y-1 text-sm">
+                  <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
                     <li>{t('step3_1')}</li>
                     <li dangerouslySetInnerHTML={{ __html: t.raw('step3_2') }} />
                     <li dangerouslySetInnerHTML={{ __html: t.raw('step3_3') }} />
@@ -973,14 +994,14 @@ export function WhatsAppConfig() {
               </AccordionItem>
 
               <AccordionItem className="border-border">
-                <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                  <span className="flex items-center gap-2">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">4</span>
+                <AccordionTrigger className="min-h-11 items-center text-muted-foreground hover:text-foreground hover:no-underline">
+                  <span className="flex items-center gap-2 text-left">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">4</span>
                     {t('step4')}
                   </span>
                 </AccordionTrigger>
                 <AccordionContent className="text-muted-foreground">
-                  <ol className="list-decimal list-inside space-y-1 text-sm">
+                  <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
                     <li>{t('step4_1')}</li>
                     <li>{t('step4_2')}</li>
                     <li dangerouslySetInnerHTML={{ __html: t.raw('step4_3') }} />
@@ -997,7 +1018,7 @@ export function WhatsAppConfig() {
                 href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm text-primary hover:text-primary/80 transition-colors"
+                className="inline-flex min-h-11 items-center gap-1.5 text-sm text-primary hover:text-primary/80 transition-colors sm:min-h-0"
               >
                 <ExternalLink className="size-3.5" />
                 {t('metaDocs')}

@@ -1,11 +1,15 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
+import { AlertTriangle, Info, Loader2 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { canEditSettings } from '@/lib/auth/roles'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -29,6 +33,10 @@ type Payload = {
 }
 
 const DAY_KEYS = ['dayMon', 'dayTue', 'dayWed', 'dayThu', 'dayFri', 'daySat', 'daySun'] as const
+
+// 44px controls on phones (16px text so iOS Safari doesn't zoom on
+// focus); compact again from the sm breakpoint.
+const FIELD_CLASS = 'h-11 text-base sm:h-9 sm:text-sm'
 
 export function CallingSettingsForm() {
   const t = useTranslations('Calling')
@@ -112,21 +120,47 @@ export function CallingSettingsForm() {
     }
   }
 
+  function setDayTime(day: (typeof WEEKDAYS)[number], key: 'open_time' | 'close_time', value: string) {
+    setWeekly((prev) =>
+      WEEKDAYS.map((d) => {
+        const cur = prev.find((p) => p.day_of_week === d) ?? {
+          day_of_week: d,
+          open_time: '0900',
+          close_time: '1800',
+        }
+        return d === day ? { ...cur, [key]: inputToHhmm(value) } : cur
+      }),
+    )
+  }
+
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6 pb-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('settingsTitle')}</h1>
+        <h2 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          {t('settingsTitle')}
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">{t('settingsDesc')}</p>
       </div>
 
-      {!canEdit && <p className="text-sm text-muted-foreground">{t('readOnly')}</p>}
+      {!canEdit && (
+        <Alert>
+          <Info className="size-4" />
+          <AlertDescription>{t('readOnly')}</AlertDescription>
+        </Alert>
+      )}
       {payload && !payload.whatsapp_connected && (
-        <p className="text-sm text-destructive">{t('whatsappDisconnected')}</p>
+        <Alert variant="destructive">
+          <AlertTriangle className="size-4" />
+          <AlertDescription>{t('whatsappDisconnected')}</AlertDescription>
+        </Alert>
       )}
       {payload?.last_calling_error && (
-        <p className="text-sm text-destructive">
-          {t('lastError')}: {payload.last_calling_error}
-        </p>
+        <Alert variant="destructive">
+          <AlertTriangle className="size-4" />
+          <AlertDescription className="break-words">
+            {t('lastError')}: {payload.last_calling_error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <Card>
@@ -134,24 +168,22 @@ export function CallingSettingsForm() {
           <CardTitle>{t('enable')}</CardTitle>
           <CardDescription>{t('enableDesc')}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm">{t('enable')}</span>
-            <Switch
-              checked={enabled}
-              onCheckedChange={setEnabled}
-              disabled={!canEdit}
-            />
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm">{t('iconVisibility')}</p>
+        <CardContent className="space-y-5">
+          <ToggleRow label={t('enable')} checked={enabled} onChange={setEnabled} disabled={!canEdit} />
+
+          <div className="space-y-2">
+            <Label id="calling-icon-label">{t('iconVisibility')}</Label>
             <Select
               value={icon}
               onValueChange={(v) => {
                 if (v === 'DEFAULT' || v === 'DISABLE_ALL') setIcon(v)
               }}
             >
-              <SelectTrigger className="w-full max-w-xs" disabled={!canEdit}>
+              <SelectTrigger
+                aria-labelledby="calling-icon-label"
+                className="w-full data-[size=default]:h-11 sm:max-w-xs sm:data-[size=default]:h-9"
+                disabled={!canEdit}
+              >
                 <SelectValue>
                   {icon === 'DISABLE_ALL' ? t('iconHidden') : t('iconDefault')}
                 </SelectValue>
@@ -162,19 +194,25 @@ export function CallingSettingsForm() {
               </SelectContent>
             </Select>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            {t('ringTimeout')}
-            <input
+
+          <div className="space-y-2">
+            <Label htmlFor="calling-ring-timeout">{t('ringTimeout')}</Label>
+            <Input
+              id="calling-ring-timeout"
               type="number"
+              inputMode="numeric"
               min={15}
               max={120}
               value={ring}
               disabled={!canEdit}
               onChange={(e) => setRing(Number(e.target.value))}
-              className="h-8 w-20 rounded-md border border-border bg-background px-2 text-sm"
+              aria-describedby="calling-ring-timeout-hint"
+              className={`${FIELD_CLASS} w-full sm:w-28`}
             />
-          </label>
-          <p className="text-xs text-muted-foreground">{t('ringTimeoutHint')}</p>
+            <p id="calling-ring-timeout-hint" className="text-xs leading-relaxed text-muted-foreground">
+              {t('ringTimeoutHint')}
+            </p>
+          </div>
         </CardContent>
       </Card>
 
@@ -182,77 +220,90 @@ export function CallingSettingsForm() {
         <CardHeader>
           <CardTitle>{t('callHours')}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm">{t('callHoursEnabled')}</span>
-            <Switch checked={hoursOn} onCheckedChange={setHoursOn} disabled={!canEdit} />
-          </div>
-          <label className="block text-sm">
-            {t('timezone')}
-            <input
+        <CardContent className="space-y-5">
+          <ToggleRow
+            label={t('callHoursEnabled')}
+            checked={hoursOn}
+            onChange={setHoursOn}
+            disabled={!canEdit}
+          />
+
+          <div className="space-y-2">
+            <Label htmlFor="calling-timezone">{t('timezone')}</Label>
+            <Input
+              id="calling-timezone"
               value={timezone}
               disabled={!canEdit}
               onChange={(e) => setTimezone(e.target.value)}
-              className="mt-1 h-8 w-full max-w-xs rounded-md border border-border bg-background px-2 text-sm"
+              autoComplete="off"
+              spellCheck={false}
+              className={`${FIELD_CLASS} w-full sm:max-w-xs`}
             />
-          </label>
-          <div className="space-y-2">
-            {WEEKDAYS.map((day, i) => {
-              const row = weekly.find((w) => w.day_of_week === day) ?? {
-                day_of_week: day,
-                open_time: '0900',
-                close_time: '1800',
-              }
-              return (
-                <div key={day} className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="w-24">{t(DAY_KEYS[i])}</span>
-                  <span className="text-muted-foreground">{t('openTime')}</span>
-                  <input
-                    type="time"
-                    disabled={!canEdit}
-                    value={hhmmToInput(row.open_time)}
-                    onChange={(e) =>
-                      setWeekly((prev) =>
-                        WEEKDAYS.map((d) => {
-                          const cur = prev.find((p) => p.day_of_week === d) ?? {
-                            day_of_week: d,
-                            open_time: '0900',
-                            close_time: '1800',
-                          }
-                          return d === day ? { ...cur, open_time: inputToHhmm(e.target.value) } : cur
-                        }),
-                      )
-                    }
-                    className="h-8 rounded-md border border-border bg-background px-2"
-                  />
-                  <span className="text-muted-foreground">{t('closeTime')}</span>
-                  <input
-                    type="time"
-                    disabled={!canEdit}
-                    value={hhmmToInput(row.close_time)}
-                    onChange={(e) =>
-                      setWeekly((prev) =>
-                        WEEKDAYS.map((d) => {
-                          const cur = prev.find((p) => p.day_of_week === d) ?? {
-                            day_of_week: d,
-                            open_time: '0900',
-                            close_time: '1800',
-                          }
-                          return d === day ? { ...cur, close_time: inputToHhmm(e.target.value) } : cur
-                        }),
-                      )
-                    }
-                    className="h-8 rounded-md border border-border bg-background px-2"
-                  />
-                </div>
-              )
-            })}
           </div>
+
+          <fieldset
+            className={`space-y-2 transition-opacity ${hoursOn ? '' : 'opacity-75'}`}
+          >
+            <legend className="sr-only">{t('callHours')}</legend>
+            <div
+              aria-hidden
+              className="hidden grid-cols-[8rem_1fr_1fr] gap-3 px-1 text-xs font-medium text-muted-foreground sm:grid"
+            >
+              <span />
+              <span>{t('openTime')}</span>
+              <span>{t('closeTime')}</span>
+            </div>
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {WEEKDAYS.map((day, i) => {
+                const row = weekly.find((w) => w.day_of_week === day) ?? {
+                  day_of_week: day,
+                  open_time: '0900',
+                  close_time: '1800',
+                }
+                const dayName = t(DAY_KEYS[i])
+                return (
+                  <li
+                    key={day}
+                    className="grid grid-cols-2 items-center gap-x-3 gap-y-2 p-3 sm:grid-cols-[8rem_1fr_1fr]"
+                  >
+                    <span className="col-span-2 text-sm font-medium text-foreground sm:col-span-1">
+                      {dayName}
+                    </span>
+                    <label className="space-y-1 text-xs text-muted-foreground sm:space-y-0">
+                      <span className="sm:sr-only">{t('openTime')}</span>
+                      <Input
+                        type="time"
+                        disabled={!canEdit}
+                        value={hhmmToInput(row.open_time)}
+                        aria-label={`${dayName} ${t('openTime')}`}
+                        onChange={(e) => setDayTime(day, 'open_time', e.target.value)}
+                        className={`${FIELD_CLASS} w-full dark:[color-scheme:dark]`}
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs text-muted-foreground sm:space-y-0">
+                      <span className="sm:sr-only">{t('closeTime')}</span>
+                      <Input
+                        type="time"
+                        disabled={!canEdit}
+                        value={hhmmToInput(row.close_time)}
+                        aria-label={`${dayName} ${t('closeTime')}`}
+                        onChange={(e) => setDayTime(day, 'close_time', e.target.value)}
+                        className={`${FIELD_CLASS} w-full dark:[color-scheme:dark]`}
+                      />
+                    </label>
+                  </li>
+                )
+              })}
+            </ul>
+          </fieldset>
         </CardContent>
       </Card>
 
       <Card>
-        <CardContent className="space-y-4 pt-6">
+        <CardHeader>
+          <CardTitle>{t('featuresTitle')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-1">
           <UpgradePlanBanner allowed={entitlements?.callRecordingEnabled} />
           <ToggleRow
             label={t('recordingMaster')}
@@ -272,7 +323,7 @@ export function CallingSettingsForm() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t('liveAiTitle')}</CardTitle>
+          <CardTitle id="calling-live-ai-title">{t('liveAiTitle')}</CardTitle>
           <CardDescription>{t('liveAiSettingsDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -283,7 +334,11 @@ export function CallingSettingsForm() {
               if (v === 'off' || v === 'ai_first' || v === 'after_timeout') setLiveAi(v)
             }}
           >
-            <SelectTrigger className="w-full max-w-md" disabled={!canEdit || !planAllowsLiveAi}>
+            <SelectTrigger
+              aria-labelledby="calling-live-ai-title"
+              className="w-full data-[size=default]:h-11 sm:max-w-md sm:data-[size=default]:h-9"
+              disabled={!canEdit || !planAllowsLiveAi}
+            >
               <SelectValue>
                 {liveAi === 'ai_first'
                   ? t('liveAiFirst')
@@ -299,16 +354,26 @@ export function CallingSettingsForm() {
             </SelectContent>
           </Select>
           {!liveAiReady && liveAi !== 'off' && (
-            <p className="text-sm text-destructive">{t('liveAiNeedsKeys')}</p>
+            <Alert variant="destructive">
+              <AlertTriangle className="size-4" />
+              <AlertDescription>{t('liveAiNeedsKeys')}</AlertDescription>
+            </Alert>
           )}
-          <p className="text-xs text-muted-foreground">{t('liveAiStationHint')}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t('liveAiStationHint')}</p>
         </CardContent>
       </Card>
 
       {canEdit && (
-        <Button onClick={() => void save()} disabled={saving}>
-          {t('save')}
-        </Button>
+        <div className="sticky -bottom-4 z-10 -mx-4 border-t border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+          <Button
+            onClick={() => void save()}
+            disabled={saving}
+            className="h-11 w-full sm:h-9 sm:w-auto"
+          >
+            {saving && <Loader2 className="size-4 animate-spin" />}
+            {saving ? t('saving') : t('save')}
+          </Button>
+        </div>
       )}
     </div>
   )
@@ -325,10 +390,22 @@ function ToggleRow({
   onChange: (v: boolean) => void
   disabled: boolean
 }) {
+  const id = useId()
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-sm">{label}</span>
-      <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} />
-    </div>
+    <label
+      className={`-mx-2 flex min-h-11 items-center justify-between gap-4 rounded-md px-2 py-1.5 ${
+        disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-muted/50'
+      }`}
+    >
+      <span id={id} className="text-sm leading-snug text-foreground">
+        {label}
+      </span>
+      <Switch
+        aria-labelledby={id}
+        checked={checked}
+        onCheckedChange={onChange}
+        disabled={disabled}
+      />
+    </label>
   )
 }

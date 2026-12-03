@@ -61,7 +61,7 @@ export function CallingNav() {
               ref={active ? activeRef : undefined}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative shrink-0 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+                "relative inline-flex min-h-11 shrink-0 items-center px-3 text-sm font-medium whitespace-nowrap transition-colors",
                 active
                   ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground",
