@@ -124,20 +124,25 @@ function toDisplayPrice(raw: number | undefined): number | undefined {
 }
 
 /** Product-price formatter (2 fraction digits). Do not use deal `formatCurrency`. */
+/**
+ * Whole amounts match the Catalog list formatter ("₹508"). Fractional
+ * amounts keep paise ("₹544.70") — never round a price the customer pays.
+ */
 export function formatCartMoney(amount: number, currency?: string): string {
   const code = (currency || 'INR').trim() || 'INR'
   const value = Number.isFinite(amount) ? amount : 0
+  const digits = Number.isInteger(Math.round(value * 100) / 100) ? 0 : 2
   try {
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency: code,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     }).format(value)
   } catch {
     return `${code} ${new Intl.NumberFormat(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     }).format(value)}`
   }
 }

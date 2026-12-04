@@ -31,10 +31,14 @@ describe('pickCartDisplayPrice', () => {
 })
 
 describe('formatCartMoney', () => {
-  it('matches the Catalog list formatter', () => {
+  it('matches the Catalog list formatter for whole amounts', () => {
     expect(formatCartMoney(508, 'INR')).toBe(formatCurrency(508, 'INR'))
-    expect(formatCartMoney(544.7, 'INR')).toBe(formatCurrency(544.7, 'INR'))
     expect(formatCartMoney(499, 'INR')).toBe(formatCurrency(499, 'INR'))
+  })
+
+  it('keeps paise on fractional amounts instead of rounding', () => {
+    expect(formatCartMoney(544.7, 'INR')).toContain('544.70')
+    expect(formatCartMoney(544.7, 'INR')).not.toBe(formatCurrency(544.7, 'INR'))
   })
 })
 
