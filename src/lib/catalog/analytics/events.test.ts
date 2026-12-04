@@ -6,6 +6,7 @@ import {
   loadCatalogAnalyticsDashboard,
   parseCatalogAnalyticsRange,
 } from './aggregate';
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 describe('catalog analytics events', () => {
   it('does not write when the flag is off', async () => {
@@ -13,7 +14,7 @@ describe('catalog analytics events', () => {
       ai_configs: [{ account_id: 'acct-a', catalog_analytics: 'off' }],
       catalog_products: [
         {
-          id: 'p1',
+          id: PID.red,
           account_id: 'acct-a',
           handle: 'saree',
           title: 'Saree',
@@ -25,7 +26,7 @@ describe('catalog analytics events', () => {
       accountId: 'acct-a',
       event: 'search_match',
       source: 'search_products',
-      productIds: ['p1', 'Invented Bridal Lehenga'],
+      productIds: [PID.red, 'Invented Bridal Lehenga'],
     });
     const { data } = await db.from('catalog_product_events').select();
     expect(data).toEqual([]);
@@ -36,7 +37,7 @@ describe('catalog analytics events', () => {
       ai_configs: [{ account_id: 'acct-a', catalog_analytics: 'on' }],
       catalog_products: [
         {
-          id: 'p1',
+          id: PID.red,
           account_id: 'acct-a',
           handle: 'saree',
           title: 'Black Wedding Saree',
@@ -48,12 +49,12 @@ describe('catalog analytics events', () => {
       accountId: 'acct-a',
       event: 'search_match',
       source: 'search_products',
-      productIds: ['p1', 'Invented Bridal Lehenga'],
+      productIds: [PID.red, 'Invented Bridal Lehenga'],
     });
     const { data } = await db.from('catalog_product_events').select();
     expect(data).toEqual([
       expect.objectContaining({
-        product_id: 'p1',
+        product_id: PID.red,
         event: 'search_match',
         account_id: 'acct-a',
       }),
@@ -65,7 +66,7 @@ describe('catalog analytics events', () => {
       ai_configs: [{ account_id: 'acct-a', catalog_analytics: 'on' }],
       catalog_products: [
         {
-          id: 'p-b',
+          id: PID.b,
           account_id: 'acct-b',
           handle: 'other',
           title: 'Other',
@@ -77,7 +78,7 @@ describe('catalog analytics events', () => {
       accountId: 'acct-a',
       event: 'shown',
       source: 'card_send',
-      productIds: ['p-b'],
+      productIds: [PID.b],
     });
     const { data } = await db.from('catalog_product_events').select();
     expect(data).toEqual([]);
@@ -88,7 +89,7 @@ describe('catalog analytics events', () => {
       ai_configs: [{ account_id: 'acct-a', catalog_analytics: 'on' }],
       catalog_products: [
         {
-          id: 'p1',
+          id: PID.red,
           account_id: 'acct-a',
           handle: 'saree',
           title: 'Saree',
@@ -99,7 +100,7 @@ describe('catalog analytics events', () => {
         {
           id: 'v1',
           account_id: 'acct-a',
-          product_id: 'p1',
+          product_id: PID.red,
           title: 'Default',
           retailer_id: 'SAREE-BLK',
           available: true,
@@ -117,7 +118,7 @@ describe('catalog analytics events', () => {
     const { data } = await db.from('catalog_product_events').select();
     expect(data).toEqual([
       expect.objectContaining({
-        product_id: 'p1',
+        product_id: PID.red,
         variant_id: 'v1',
         event: 'add_to_cart',
         quantity: 2,
@@ -130,7 +131,7 @@ describe('catalog analytics events', () => {
       ai_configs: [{ account_id: 'acct-a', catalog_analytics: 'on' }],
       catalog_products: [
         {
-          id: 'p1',
+          id: PID.red,
           account_id: 'acct-a',
           handle: 'saree',
           title: 'Saree',
@@ -142,7 +143,7 @@ describe('catalog analytics events', () => {
       accountId: 'acct-a',
       event: 'purchase' as const,
       source: 'whatsapp_order' as const,
-      productIds: ['p1'],
+      productIds: [PID.red],
       sourceEventId: 'order-1',
     };
     await recordCatalogProductEvents(db, input);
@@ -150,7 +151,7 @@ describe('catalog analytics events', () => {
     const { data } = await db.from('catalog_product_events').select();
     expect(data).toHaveLength(1);
     expect(data?.[0]?.idempotency_key).toBe(
-      'whatsapp_order:order-1:purchase:p1:none'
+      `whatsapp_order:order-1:purchase:${PID.red}:none`
     );
   });
 });
@@ -170,7 +171,7 @@ describe('catalog analytics aggregation', () => {
     const db = createCatalogMemoryDb({
       catalog_products: [
         {
-          id: 'p1',
+          id: PID.red,
           account_id: 'acct-a',
           handle: 'saree',
           title: 'Black Wedding Saree',
@@ -181,7 +182,7 @@ describe('catalog analytics aggregation', () => {
         {
           id: 'v1',
           account_id: 'acct-a',
-          product_id: 'p1',
+          product_id: PID.red,
           available: false,
           inventory_quantity: 0,
         },
@@ -189,14 +190,14 @@ describe('catalog analytics aggregation', () => {
       catalog_product_events: [
         {
           account_id: 'acct-a',
-          product_id: 'p1',
+          product_id: PID.red,
           event: 'search_match',
           quantity: 3,
           created_at: recent,
         },
         {
           account_id: 'acct-b',
-          product_id: 'p1',
+          product_id: PID.red,
           event: 'search_match',
           quantity: 99,
           created_at: recent,

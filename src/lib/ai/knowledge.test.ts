@@ -23,7 +23,7 @@ interface FakeState {
   semantic: { id: string; content: string }[]
   fts: { id: string; content: string }[]
   fallback: { id: string; content: string }[]
-  contactDocs: { id: string; title: string; content: string }[]
+  contactDocs: { id: string; title: string; content: string; source_type?: string }[]
   chunkCount: number
   rpcCalls: string[]
   ftsQuery: string | null

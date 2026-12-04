@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deriveSalesStage, isComplementaryAsk } from './sales-stage'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 describe('deriveSalesStage', () => {
   it('starts at discovery with no signals', () => {
@@ -7,16 +8,16 @@ describe('deriveSalesStage', () => {
   })
 
   it('uses consideration when cards were shown', () => {
-    expect(deriveSalesStage({ shownIds: ['p-red'] })).toBe('consideration')
+    expect(deriveSalesStage({ shownIds: [PID.red] })).toBe('consideration')
   })
 
   it('uses product_selected for a seed and never implies checkout focus', () => {
-    expect(deriveSalesStage({ seedId: 'p-red' })).toBe('product_selected')
-    expect(deriveSalesStage({ selectedIds: ['p-red'] })).toBe('product_selected')
+    expect(deriveSalesStage({ seedId: PID.red })).toBe('product_selected')
+    expect(deriveSalesStage({ selectedIds: [PID.red] })).toBe('product_selected')
   })
 
   it('prefers cart, checkout, purchased, then post-purchase', () => {
-    expect(deriveSalesStage({ hasCart: true, seedId: 'p-red' })).toBe('cart')
+    expect(deriveSalesStage({ hasCart: true, seedId: PID.red })).toBe('cart')
     expect(deriveSalesStage({ hasPendingCheckout: true, hasCart: true })).toBe(
       'checkout',
     )

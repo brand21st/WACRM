@@ -4,6 +4,7 @@ import { intelProduct, intelSeed, intelVariant } from './facts.test'
 import { parseShoppingRequirements } from './requirements'
 import { getRecommendations, loadCatalogSalesMode } from './recommend'
 import { emptyShoppingContext, mergeShoppingContext } from './shopping-context'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 function salesDb(
   mode: 'off' | 'shadow' | 'on' = 'on',
@@ -40,15 +41,15 @@ describe('getRecommendations', () => {
     const other = await getRecommendations(db, {
       accountId: 'acct-b',
       mode: 'similar',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
-    expect(other.map((row) => row.product.id)).not.toContain('p-red')
+    expect(other.map((row) => row.product.id)).not.toContain(PID.red)
     expect(other.every((row) => row.product.accountId === 'acct-b')).toBe(true)
     expect(
       await getRecommendations(db, {
         accountId: 'acct-b',
         mode: 'cross_sell',
-        seedId: 'p-red',
+        seedId: PID.red,
       })
     ).toEqual([])
     expect(
@@ -65,13 +66,13 @@ describe('getRecommendations', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'similar',
-      seedId: 'p-red',
+      seedId: PID.red,
       limit: 10,
     })
     const ids = rows.map((row) => row.product.id)
-    expect(ids).not.toContain('p-red')
-    expect(ids).not.toContain('p-oos')
-    expect(ids).not.toContain('p-b')
+    expect(ids).not.toContain(PID.red)
+    expect(ids).not.toContain(PID.oos)
+    expect(ids).not.toContain(PID.b)
   })
 
   it('blocks upsell above a hard budget', async () => {
@@ -79,14 +80,14 @@ describe('getRecommendations', () => {
     const blocked = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'upsell',
-      seedId: 'p-red',
+      seedId: PID.red,
       requirements: { maxPrice: 50 },
     })
     expect(blocked).toEqual([])
     const open = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'upsell',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
     expect(open).toHaveLength(1)
     expect(open[0].product.priceMin).toBeGreaterThan(49)
@@ -111,10 +112,10 @@ describe('getRecommendations', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'cross_sell',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
-    expect(rows.map((row) => row.product.id)).not.toContain('p-navy')
-    expect(rows.map((row) => row.product.id)).not.toContain('p-gold')
+    expect(rows.map((row) => row.product.id)).not.toContain(PID.navy)
+    expect(rows.map((row) => row.product.id)).not.toContain(PID.gold)
     expect(rows).toEqual([])
   })
 
@@ -125,9 +126,9 @@ describe('getRecommendations', () => {
       contactId: 'c1',
       conversationId: 'conv-1',
       mode: 'cross_sell',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
-    expect(rows.map((row) => row.product.id)).toEqual(['p-cheap'])
+    expect(rows.map((row) => row.product.id)).toEqual([PID.cheap])
     expect(rows[0].reasons).toContain('relation_cross_sell')
     const { data } = await db.from('catalog_recommendation_events').select()
     expect(data).toHaveLength(1)
@@ -136,7 +137,7 @@ describe('getRecommendations', () => {
     ).toMatchObject({
       event: 'generated',
       account_id: 'acct-a',
-      product_id: 'p-cheap',
+      product_id: PID.cheap,
     })
   })
 
@@ -145,7 +146,7 @@ describe('getRecommendations', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'bundle',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
     expect(rows).toEqual([])
   })
@@ -156,8 +157,8 @@ describe('getRecommendations', () => {
         ...intelSeed().catalog_product_relations,
         {
           account_id: 'acct-a',
-          product_id: 'p-red',
-          related_product_id: 'p-cheap',
+          product_id: PID.red,
+          related_product_id: PID.cheap,
           kind: 'bundle',
           sort_order: 0,
         },
@@ -166,9 +167,9 @@ describe('getRecommendations', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'bundle',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
-    expect(rows.map((row) => row.product.id)).toEqual(['p-cheap'])
+    expect(rows.map((row) => row.product.id)).toEqual([PID.cheap])
     expect(rows[0].reasons).toContain('relation_bundle')
   })
 
@@ -177,24 +178,24 @@ describe('getRecommendations', () => {
     const cheaper = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'alternative',
-      seedId: 'p-red',
+      seedId: PID.red,
       requirements: { cheaper: true },
     })
     expect(cheaper.every((row) => (row.product.priceMax ?? 0) < 49)).toBe(true)
     const sized = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'alternative',
-      seedId: 'p-red',
+      seedId: PID.red,
       requirements: { optionName: 'Size', optionValue: 'M' },
     })
-    expect(sized.every((row) => row.product.id !== 'p-gold')).toBe(true)
+    expect(sized.every((row) => row.product.id !== PID.gold)).toBe(true)
     const noRed = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'alternative',
-      seedId: 'p-navy',
+      seedId: PID.navy,
       shopping: { ...emptyShoppingContext(), dislikes: ['red'] },
     })
-    expect(noRed.map((row) => row.product.id)).not.toContain('p-red')
+    expect(noRed.map((row) => row.product.id)).not.toContain(PID.red)
     expect(
       noRed.map((row) => row.product.title.toLowerCase()).join(' ')
     ).not.toMatch(/\bred\b/)
@@ -219,16 +220,16 @@ describe('getRecommendations', () => {
       accountId: 'acct-a',
       contactId: 'c1',
       mode: 'upsell',
-      seedId: 'p-red',
+      seedId: PID.red,
       cartRetailerIds: ['BAG-NAVY'],
     })
-    expect(upsell.map((row) => row.product.id)).not.toContain('p-navy')
+    expect(upsell.map((row) => row.product.id)).not.toContain(PID.navy)
     const complement = await getRecommendations(db, {
       accountId: 'acct-a',
       contactId: 'c1',
       mode: 'cross_sell',
     })
-    expect(complement.map((row) => row.product.id)).toEqual(['p-cheap'])
+    expect(complement.map((row) => row.product.id)).toEqual([PID.cheap])
   })
 
   it('works without contact, cart, or orders', async () => {
@@ -236,7 +237,7 @@ describe('getRecommendations', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'similar',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
     expect(rows.length).toBeGreaterThan(0)
   })
@@ -246,10 +247,10 @@ describe('getRecommendations', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'recommend',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
     for (const row of rows) {
-      expect(row.product.id).toMatch(/^p-/)
+      expect(Object.values(PID)).toContain(row.product.id)
       expect(row.product.priceMin).toEqual(expect.any(Number))
       expect(row.product.variants.some((variant) => variant.available)).toBe(
         true
@@ -266,7 +267,7 @@ describe('getRecommendations', () => {
     const underCap = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'upsell',
-      seedId: 'p-red',
+      seedId: PID.red,
       customerText: 'under 5k',
     })
     expect(underCap.every((row) => (row.product.priceMin ?? 0) <= 5000)).toBe(
@@ -275,7 +276,7 @@ describe('getRecommendations', () => {
     const blocked = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'upsell',
-      seedId: 'p-red',
+      seedId: PID.red,
       customerText: '50 രൂപയ്ക്കുള്ളിൽ',
     })
     expect(blocked).toEqual([])
@@ -286,15 +287,15 @@ describe('getRecommendations', () => {
     const shopping = await mergeShoppingContext(db, {
       accountId: 'acct-a',
       text: 'show me something similar to the second one',
-      shownIds: ['p-red', 'p-navy'],
+      shownIds: [PID.red, PID.navy],
     })
-    expect(shopping.selectedIds).toEqual(['p-navy'])
+    expect(shopping.selectedIds).toEqual([PID.navy])
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'similar',
       shopping,
     })
-    expect(rows.map((row) => row.product.id)).not.toContain('p-navy')
+    expect(rows.map((row) => row.product.id)).not.toContain(PID.navy)
     expect(rows.length).toBeGreaterThan(0)
   })
 
@@ -310,12 +311,12 @@ describe('getRecommendations', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'alternative',
-      seedId: 'p-navy',
+      seedId: PID.navy,
       shopping,
       requirements: { cheaper: parsed.cheaper },
     })
-    expect(rows.map((row) => row.product.id)).toContain('p-cheap')
-    expect(rows.map((row) => row.product.id)).not.toContain('p-red')
+    expect(rows.map((row) => row.product.id)).toContain(PID.cheap)
+    expect(rows.map((row) => row.product.id)).not.toContain(PID.red)
     expect(rows.every((row) => (row.product.priceMax ?? 0) < 55)).toBe(true)
   })
 
@@ -337,7 +338,7 @@ describe('getRecommendations', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'cross_sell',
-      seedId: 'p-red',
+      seedId: PID.red,
       customerText: 'what goes well with this?',
     })
     expect(rows).toEqual([])
@@ -357,7 +358,7 @@ describe('getRecommendations', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'similar',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
     expect(rows.length).toBeGreaterThan(0)
   })
@@ -370,7 +371,7 @@ describe('intel extras stay account scoped', () => {
       catalog_products: [
         ...intelSeed().catalog_products,
         intelProduct({
-          id: 'p-wallet',
+          id: PID.wallet,
           account_id: 'acct-b',
           handle: 'wallet',
           title: 'Leather Wallet',
@@ -383,7 +384,7 @@ describe('intel extras stay account scoped', () => {
         intelVariant({
           id: 'v-wallet',
           account_id: 'acct-b',
-          product_id: 'p-wallet',
+          product_id: PID.wallet,
           sku: 'WALLET',
           retailer_id: 'WALLET',
         }),
@@ -393,9 +394,9 @@ describe('intel extras stay account scoped', () => {
     const rows = await getRecommendations(db, {
       accountId: 'acct-a',
       mode: 'cross_sell',
-      seedId: 'p-red',
+      seedId: PID.red,
     })
-    expect(rows.map((row) => row.product.id)).not.toContain('p-wallet')
+    expect(rows.map((row) => row.product.id)).not.toContain(PID.wallet)
   })
 })
 
@@ -407,7 +408,7 @@ describe('recommendation intelligence shadow', () => {
       catalog_recommendation_stats: [
         {
           account_id: 'acct-a',
-          product_id: 'p-gold',
+          product_id: PID.gold,
           mode: 'similar',
           smoothed_selection_rate: 0.95,
           smoothed_rejection_rate: 0.05,
@@ -442,7 +443,7 @@ describe('recommendation intelligence shadow', () => {
       conversationId: 'conv-shadow',
       sourceMessageId: 'message-shadow',
       mode: 'similar' as const,
-      seedId: 'p-red',
+      seedId: PID.red,
       limit: 10,
     }
     const baselineRows = await getRecommendations(off, input)

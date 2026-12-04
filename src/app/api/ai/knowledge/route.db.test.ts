@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 function loadEnvLocal() {
@@ -32,7 +32,7 @@ loadEnvLocal()
 const live = vi.hoisted(() => ({
   accountId: '',
   userId: 'wacrm-kb-live-test',
-  db: null as ReturnType<typeof createClient> | null,
+  db: null as SupabaseClient | null,
 }))
 
 vi.mock('@/lib/auth/account', async () => {

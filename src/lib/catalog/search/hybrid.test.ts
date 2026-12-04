@@ -7,32 +7,33 @@ import {
 } from './hybrid'
 import { createCatalogMemoryDb } from './memory-db'
 import { CATALOG_EMBEDDING_MODEL } from './embed-document'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 const readyVectors = {
   catalog_product_embeddings: [
     {
-      product_id: 'p-red',
+      product_id: PID.red,
       account_id: 'acct-a',
       status: 'ready',
       model: CATALOG_EMBEDDING_MODEL,
       embedding: '[0.1]',
     },
     {
-      product_id: 'p-navy',
+      product_id: PID.navy,
       account_id: 'acct-a',
       status: 'ready',
       model: CATALOG_EMBEDDING_MODEL,
       embedding: '[0.2]',
     },
     {
-      product_id: 'p-gold',
+      product_id: PID.gold,
       account_id: 'acct-a',
       status: 'ready',
       model: CATALOG_EMBEDDING_MODEL,
       embedding: '[0.3]',
     },
     {
-      product_id: 'p-b',
+      product_id: PID.b,
       account_id: 'acct-b',
       status: 'ready',
       model: CATALOG_EMBEDDING_MODEL,
@@ -43,8 +44,8 @@ const readyVectors = {
 
 describe('reciprocalRankFusion', () => {
   it('boosts ids that appear in both lists', () => {
-    expect(reciprocalRankFusion(['p-red', 'p-navy'], ['p-navy', 'p-gold'])[0]).toBe(
-      'p-navy',
+    expect(reciprocalRankFusion([PID.red, PID.navy], [PID.navy, PID.gold])[0]).toBe(
+      PID.navy,
     )
   })
 })
@@ -67,26 +68,26 @@ describe('applyCatalogHardFilters', () => {
 describe('searchHybridCatalog', () => {
   it('returns exact handle lookup before semantic neighbors', async () => {
     const db = createCatalogMemoryDb({ ...intelSeed(), ...readyVectors })
-    const semanticSearch = vi.fn(async () => ['p-gold'])
+    const semanticSearch = vi.fn(async () => [PID.gold])
     const hits = await searchHybridCatalog(
       db,
       { accountId: 'acct-a', text: 'red-bag', status: 'active', limit: 5 },
       { mode: 'on', embeddingsApiKey: 'sk-test', semanticSearch },
     )
-    expect(hits.map((product) => product.id)).toEqual(['p-red'])
+    expect(hits.map((product) => product.id)).toEqual([PID.red])
     expect(semanticSearch).not.toHaveBeenCalled()
   })
 
   it('does not treat wedding as an exact SKU', async () => {
     const db = createCatalogMemoryDb({ ...intelSeed(), ...readyVectors })
-    const semanticSearch = vi.fn(async () => ['p-gold'])
+    const semanticSearch = vi.fn(async () => [PID.gold])
     const hits = await searchHybridCatalog(
       db,
       { accountId: 'acct-a', text: 'wedding', status: 'active', limit: 5 },
       { mode: 'on', embeddingsApiKey: 'sk-test', semanticSearch },
     )
     expect(semanticSearch).toHaveBeenCalled()
-    expect(hits.some((product) => product.id === 'p-gold')).toBe(true)
+    expect(hits.some((product) => product.id === PID.gold)).toBe(true)
   })
 
   it('does not relax a hard budget for semantic neighbors', async () => {
@@ -103,11 +104,11 @@ describe('searchHybridCatalog', () => {
       {
         mode: 'on',
         embeddingsApiKey: 'sk-test',
-        semanticSearch: async () => ['p-gold'],
+        semanticSearch: async () => [PID.gold],
       },
     )
     expect(hits.every((product) => (product.priceMin ?? 0) <= 50)).toBe(true)
-    expect(hits.some((product) => product.id === 'p-gold')).toBe(false)
+    expect(hits.some((product) => product.id === PID.gold)).toBe(false)
   })
 
   it('returns lexical results in shadow mode', async () => {
@@ -123,7 +124,7 @@ describe('searchHybridCatalog', () => {
       {
         mode: 'shadow',
         embeddingsApiKey: 'sk-test',
-        semanticSearch: async () => ['p-gold'],
+        semanticSearch: async () => [PID.gold],
       },
     )
     expect(shadow.map((product) => product.id)).toEqual(
@@ -139,15 +140,15 @@ describe('searchHybridCatalog', () => {
       {
         mode: 'on',
         embeddingsApiKey: 'sk-test',
-        semanticSearch: async () => ['p-b'],
+        semanticSearch: async () => [PID.b],
       },
     )
-    expect(hits.some((product) => product.id === 'p-b')).toBe(false)
+    expect(hits.some((product) => product.id === PID.b)).toBe(false)
   })
 
   it('stays lexical when the flag is off', async () => {
     const db = createCatalogMemoryDb({ ...intelSeed(), ...readyVectors })
-    const semanticSearch = vi.fn(async () => ['p-gold'])
+    const semanticSearch = vi.fn(async () => [PID.gold])
     await searchHybridCatalog(
       db,
       { accountId: 'acct-a', text: 'bag', status: 'active', limit: 5 },

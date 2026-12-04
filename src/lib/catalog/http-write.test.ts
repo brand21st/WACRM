@@ -35,7 +35,7 @@ describe('catalog write helpers', () => {
     })
     expect(draft.origin).toBe('wacrm')
     expect(draft.handle).toBe('kurti')
-    expect(draft.variants[0]?.retailerId).toBe('K-RED-S')
+    expect(draft.variants?.[0]?.retailerId).toBe('K-RED-S')
     expect(draft.priceMin).toBe(499)
 
     await expect(

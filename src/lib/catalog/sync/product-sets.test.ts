@@ -204,7 +204,7 @@ describe('catalog set Meta sync', () => {
           json: async () => ({
             error: { message: 'Product set with the same filters already exists' },
           }),
-          headers: { get: () => null },
+          headers: { get: (): null => null },
         }
       }
       if (href.includes('/product_sets?fields=')) {
@@ -220,14 +220,14 @@ describe('catalog set Meta sync', () => {
               },
             ],
           }),
-          headers: { get: () => null },
+          headers: { get: (): null => null },
         }
       }
       return {
         ok: true,
         status: 200,
         json: async () => ({ id: 'ps-existing' }),
-        headers: { get: () => null },
+        headers: { get: (): null => null },
       }
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -302,13 +302,16 @@ describe('catalog set Meta sync', () => {
       },
       { previousTitle: 'Old Sarees' },
     )
-    const updateCall = fetchMock.mock.calls.find(
+    const calls = fetchMock.mock.calls as unknown as Array<
+      [string, RequestInit | undefined]
+    >
+    const updateCall = calls.find(
       (call) =>
         String(call[0]).includes('/ps-old') &&
-        (call[1] as RequestInit | undefined)?.method === 'POST',
+        call[1]?.method === 'POST',
     )
     expect(updateCall).toBeTruthy()
-    const body = JSON.parse(String((updateCall?.[1] as RequestInit).body))
+    const body = JSON.parse(String(updateCall?.[1]?.body))
     expect(body.name).toBe('Sarees')
   })
 

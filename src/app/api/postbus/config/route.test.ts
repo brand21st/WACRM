@@ -169,7 +169,7 @@ describe('PUT /api/postbus/config', () => {
       }),
     )
     expect(res.status).toBe(200)
-    expect(saved?.routing_mode).toBe('merchant')
+    expect((saved as Record<string, unknown> | null)?.routing_mode).toBe('merchant')
   })
 
   it('rejects merchant writes when the account is already the global sender', async () => {

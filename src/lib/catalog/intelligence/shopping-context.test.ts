@@ -11,6 +11,7 @@ import {
   parseShoppingFacts,
   validateCatalogIds,
 } from './shopping-context'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 describe('parseShoppingFacts', () => {
   it('returns empty context for junk facts', () => {
@@ -22,13 +23,13 @@ describe('parseShoppingFacts', () => {
     const parsed = parseShoppingFacts({
       colors: ['red'],
       sizes: ['M'],
-      comparisonIds: ['p-red', 'p-navy'],
+      comparisonIds: [PID.red, PID.navy],
       unresolvedQuestion: 'is this silk?',
       nextAction: 'ask_variant',
       stage: 'consideration',
     })
     expect(parsed.sizes).toEqual(['M'])
-    expect(parsed.comparisonIds).toEqual(['p-red', 'p-navy'])
+    expect(parsed.comparisonIds).toEqual([PID.red, PID.navy])
     expect(parsed.unresolvedQuestion).toBe('is this silk?')
     expect(parsed.nextAction).toBe('ask_variant')
   })
@@ -40,15 +41,15 @@ describe('mergeShoppingContext', () => {
     const merged = await mergeShoppingContext(db, {
       accountId: 'acct-a',
       text: 'show me something similar to the second one, no red, under 7k',
-      shownIds: ['p-red', 'p-navy'],
+      shownIds: [PID.red, PID.navy],
       requirements: parseShoppingRequirements(
         'show me something similar to the second one, no red, under 7k',
       ),
     })
-    expect(merged.selectedIds).toEqual(['p-navy'])
+    expect(merged.selectedIds).toEqual([PID.navy])
     expect(merged.dislikes).toContain('red')
     expect(merged.maxPrice).toBe(7000)
-    expect(merged.shownIds).toEqual(['p-red', 'p-navy'])
+    expect(merged.shownIds).toEqual([PID.red, PID.navy])
   })
 
   it('keeps explicit dislikes over previously stored colors', async () => {
@@ -100,24 +101,24 @@ describe('mergeShoppingContext', () => {
   it('updates both switch and budget from combined Malayalam text', async () => {
     const db = createCatalogMemoryDb(intelSeed())
     const previous = emptyShoppingContext()
-    previous.selectedIds = ['p-red']
+    previous.selectedIds = [PID.red]
     previous.colors = ['red']
     const merged = await mergeShoppingContext(db, {
       accountId: 'acct-a',
       previous,
       text: '3000 രൂപയ്ക്കുള്ളിൽ വേറെ saree',
-      rejectedIds: ['p-red'],
+      rejectedIds: [PID.red],
     })
     expect(merged.maxPrice).toBe(3000)
-    expect(merged.rejectedIds).toContain('p-red')
-    expect(merged.selectedIds).not.toContain('p-red')
+    expect(merged.rejectedIds).toContain(PID.red)
+    expect(merged.selectedIds).not.toContain(PID.red)
   })
 
   it('formats a compact sales snapshot without inventing facts', () => {
     const shopping = emptyShoppingContext('consideration')
     shopping.maxPrice = 3000
     shopping.colors = ['blue']
-    shopping.rejectedIds = ['p-red']
+    shopping.rejectedIds = [PID.red]
     shopping.categoryHint = 'saree'
     const snap = formatSalesSnapshot(shopping, {
       handle: 'pournami-blue',
@@ -125,7 +126,7 @@ describe('mergeShoppingContext', () => {
     })
     expect(snap).toMatch(/budget_max: 3000/)
     expect(snap).toMatch(/colors: blue/)
-    expect(snap).toMatch(/rejected_products: p-red/)
+    expect(snap).toContain(`rejected_products: ${PID.red}`)
     expect(snap).toMatch(/current_product: Pournami Blue/)
     expect(snap).toMatch(/latest customer message overrides/i)
     expect(snap).not.toMatch(/wants to buy/i)
@@ -165,10 +166,10 @@ describe('mergeShoppingContext', () => {
     const db = createCatalogMemoryDb(intelSeed())
     const merged = await mergeShoppingContext(db, {
       accountId: 'acct-a',
-      shownIds: ['p-b', 'not-a-real-product', 'p-red'],
+      shownIds: [PID.b, 'not-a-real-product', PID.red],
       selectedIds: ['Pournami Red'],
     })
-    expect(merged.shownIds).toEqual(['p-red'])
+    expect(merged.shownIds).toEqual([PID.red])
     expect(merged.selectedIds).toEqual([])
   })
 
@@ -200,13 +201,13 @@ describe('persistShoppingContext', () => {
     })
     const shopping = await mergeShoppingContext(db, {
       accountId: 'acct-a',
-      shownIds: ['p-red'],
+      shownIds: [PID.red],
       text: 'this one',
     })
     await persistShoppingContext(db, 'acct-a', 'c1', shopping)
     const loaded = await loadShoppingContext(db, 'acct-a', 'c1')
-    expect(loaded.selectedIds).toEqual(['p-red'])
-    expect(loaded.shownIds).toEqual(['p-red'])
+    expect(loaded.selectedIds).toEqual([PID.red])
+    expect(loaded.shownIds).toEqual([PID.red])
     const { data } = await db
       .from('contact_ai_memory')
       .select('facts')
@@ -221,9 +222,9 @@ describe('persistShoppingContext', () => {
 describe('validateCatalogIds', () => {
   it('preserves shown order for ordinals', async () => {
     const db = createCatalogMemoryDb(intelSeed())
-    expect(await validateCatalogIds(db, 'acct-a', ['p-navy', 'p-red'])).toEqual([
-      'p-navy',
-      'p-red',
+    expect(await validateCatalogIds(db, 'acct-a', [PID.navy, PID.red])).toEqual([
+      PID.navy,
+      PID.red,
     ])
   })
 })

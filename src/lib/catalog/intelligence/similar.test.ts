@@ -8,6 +8,7 @@ import {
   isModestStepUp,
   scoreProduct,
 } from './similar'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
   return {
@@ -91,8 +92,8 @@ describe('scoreProduct', () => {
   })
 
   it('boosts explicit similar relations', () => {
-    const ranked = scoreProduct(product(), product({ id: 'p-gold', collections: [], attributes: [], variants: [] }), {
-      relatedIds: new Set(['p-gold']),
+    const ranked = scoreProduct(product(), product({ id: PID.gold, collections: [], attributes: [], variants: [] }), {
+      relatedIds: new Set([PID.gold]),
       intent: 'similar',
     })
     expect(ranked.reasons).toContain('relation_similar')
@@ -104,16 +105,16 @@ describe('findSimilarProducts', () => {
     const db = createCatalogMemoryDb(intelSeed())
     const seed = (await findSimilarProducts(db, {
       accountId: 'acct-a',
-      seed: product({ id: 'p-red', priceMin: 49, brand: 'Acme' }),
+      seed: product({ id: PID.red, priceMin: 49, brand: 'Acme' }),
       shopName: 'Acme',
       limit: 10,
     }))
     const ids = seed.map((row) => row.product.id)
-    expect(ids).toContain('p-navy')
-    expect(ids).not.toContain('p-red')
-    expect(ids).not.toContain('p-oos')
-    expect(ids).not.toContain('p-b')
-    const navy = seed.find((row) => row.product.id === 'p-navy')
+    expect(ids).toContain(PID.navy)
+    expect(ids).not.toContain(PID.red)
+    expect(ids).not.toContain(PID.oos)
+    expect(ids).not.toContain(PID.b)
+    const navy = seed.find((row) => row.product.id === PID.navy)
     expect(navy?.reasons).toEqual(
       expect.arrayContaining(['same_collection', 'same_options', 'same_attribute']),
     )
@@ -123,11 +124,11 @@ describe('findSimilarProducts', () => {
     const db = createCatalogMemoryDb(intelSeed())
     const rows = await findSimilarProducts(db, {
       accountId: 'acct-b',
-      seed: product({ id: 'p-b', accountId: 'acct-b' }),
+      seed: product({ id: PID.b, accountId: 'acct-b' }),
       limit: 10,
     })
     expect(rows.every((row) => row.product.accountId === 'acct-b')).toBe(true)
-    expect(rows.map((row) => row.product.id)).not.toContain('p-red')
+    expect(rows.map((row) => row.product.id)).not.toContain(PID.red)
   })
 })
 
@@ -136,11 +137,11 @@ describe('findAlternativeProducts', () => {
     const db = createCatalogMemoryDb(intelSeed())
     const rows = await findAlternativeProducts(db, {
       accountId: 'acct-a',
-      seed: product({ id: 'p-red', priceMin: 49 }),
+      seed: product({ id: PID.red, priceMin: 49 }),
       intent: 'cheaper',
       limit: 10,
     })
-    expect(rows.map((row) => row.product.id)).toContain('p-cheap')
+    expect(rows.map((row) => row.product.id)).toContain(PID.cheap)
     expect(rows.every((row) => (row.product.priceMax ?? 0) < 49)).toBe(true)
   })
 
@@ -148,23 +149,23 @@ describe('findAlternativeProducts', () => {
     const db = createCatalogMemoryDb(intelSeed())
     const rows = await findAlternativeProducts(db, {
       accountId: 'acct-a',
-      seed: product({ id: 'p-gold', priceMin: 80 }),
+      seed: product({ id: PID.gold, priceMin: 80 }),
       intent: 'alternative',
       requirements: { maxPrice: 30 },
       limit: 10,
     })
-    expect(rows.map((row) => row.product.id)).toEqual(['p-cheap'])
+    expect(rows.map((row) => row.product.id)).toEqual([PID.cheap])
   })
 
   it('keeps modest step-up products for upsell', async () => {
     const db = createCatalogMemoryDb(intelSeed())
     const rows = await findAlternativeProducts(db, {
       accountId: 'acct-a',
-      seed: product({ id: 'p-red', priceMin: 49 }),
+      seed: product({ id: PID.red, priceMin: 49 }),
       intent: 'upsell',
       limit: 10,
     })
-    expect(rows.map((row) => row.product.id)).toEqual(expect.arrayContaining(['p-navy', 'p-gold']))
+    expect(rows.map((row) => row.product.id)).toEqual(expect.arrayContaining([PID.navy, PID.gold]))
     expect(rows.every((row) => isModestStepUp(49, row.product.priceMin))).toBe(true)
   })
 })

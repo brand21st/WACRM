@@ -7,6 +7,7 @@ import {
   loadCatalogHybridMode,
   matchCatalogSemantic,
 } from './semantic'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 vi.mock('@/lib/ai/embeddings', () => ({
   embedTexts: vi.fn(async () => [[0.1, 0.2]]),
@@ -24,19 +25,19 @@ describe('catalog semantic helpers', () => {
       ...intelSeed(),
       catalog_product_embeddings: [
         {
-          product_id: 'p-red',
+          product_id: PID.red,
           account_id: 'acct-a',
           status: 'ready',
           model: CATALOG_EMBEDDING_MODEL,
         },
         {
-          product_id: 'p-navy',
+          product_id: PID.navy,
           account_id: 'acct-a',
           status: 'pending',
           model: CATALOG_EMBEDDING_MODEL,
         },
         {
-          product_id: 'p-b',
+          product_id: PID.b,
           account_id: 'acct-b',
           status: 'ready',
           model: CATALOG_EMBEDDING_MODEL,
@@ -51,21 +52,21 @@ describe('catalog semantic helpers', () => {
       ...intelSeed(),
       catalog_product_embeddings: [
         {
-          product_id: 'p-red',
+          product_id: PID.red,
           account_id: 'acct-a',
           status: 'ready',
           model: CATALOG_EMBEDDING_MODEL,
           embedding: '[0.1]',
         },
         {
-          product_id: 'p-b',
+          product_id: PID.b,
           account_id: 'acct-b',
           status: 'ready',
           model: CATALOG_EMBEDDING_MODEL,
           embedding: '[0.9]',
         },
         {
-          product_id: 'p-oos',
+          product_id: PID.oos,
           account_id: 'acct-a',
           status: 'failed',
           model: CATALOG_EMBEDDING_MODEL,
@@ -74,6 +75,6 @@ describe('catalog semantic helpers', () => {
       ],
     })
     const ids = await matchCatalogSemantic(db, 'acct-a', 'bag', 'sk-test')
-    expect(ids).toEqual(['p-red'])
+    expect(ids).toEqual([PID.red])
   })
 })

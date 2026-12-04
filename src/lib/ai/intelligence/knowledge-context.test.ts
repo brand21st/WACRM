@@ -6,6 +6,7 @@ import {
   retrieveBusinessKnowledge,
 } from './knowledge-context';
 import type { KnowledgeResult } from './knowledge-contracts';
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 const db = {} as SupabaseClient;
 
@@ -75,13 +76,13 @@ describe('retrieveBusinessKnowledge isolation', () => {
         loadKnowledgeHits: async () => [],
         searchStoreContent: async () => [],
         searchCatalog: async () => [
-          { id: 'p-b', accountId: 'acct-b', title: 'Leaked saree', priceMin: 1 },
+          { id: PID.b, accountId: 'acct-b', title: 'Leaked saree', priceMin: 1 },
           { id: 'p-a', accountId: 'acct-a', title: 'Red silk saree', priceMin: 4999 },
         ],
       }
     );
     expect(snap.catalogProductIds).toEqual(['p-a']);
-    expect(snap.results.every((row) => row.ref.productId !== 'p-b')).toBe(true);
+    expect(snap.results.every((row) => row.ref.productId !== PID.b)).toBe(true);
   });
 });
 

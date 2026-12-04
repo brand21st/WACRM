@@ -366,7 +366,9 @@ function createMemoryDb(): SupabaseClient {
     catalog_product_collections: [],
   }
   let seq = 1
-  const id = () => `id-${seq++}`
+  // Real UUIDs: getProductById rejects anything else before querying.
+  const id = () =>
+    `00000000-0000-4000-8000-${String(seq++).padStart(12, '0')}`
   const uniqueKeys: Record<string, string[]> = {
     catalog_products: ['account_id', 'handle'],
     catalog_collections: ['account_id', 'handle'],

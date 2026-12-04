@@ -5,6 +5,7 @@ import { loadCatalogSalesMode } from '@/lib/catalog/intelligence/recommend'
 import { listRecommendedProducts } from './recommend'
 import { executeShopifyTool, shopifyLlmTools } from './tools'
 import type { ShopifyStoreConfig } from './types'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 const STORE: ShopifyStoreConfig = {
   accountId: 'acct-a',
@@ -28,7 +29,7 @@ function salesDb(mode: 'off' | 'shadow' | 'on') {
       {
         id: 'ext-red',
         account_id: 'acct-a',
-        product_id: 'p-red',
+        product_id: PID.red,
         variant_id: null,
         source: 'shopify',
         entity: 'product',
@@ -53,7 +54,7 @@ describe('listRecommendedProducts sales flag', () => {
       db,
       STORE,
       { query: 'Red Bag' },
-      { role: 'similar', seedId: 'p-red', fetchImpl: fetchImpl as unknown as typeof fetch },
+      { role: 'similar', seedId: PID.red, fetchImpl: fetchImpl as unknown as typeof fetch },
     )
     expect(fetchImpl).toHaveBeenCalled()
   })
@@ -67,7 +68,7 @@ describe('listRecommendedProducts sales flag', () => {
       db,
       STORE,
       { query: 'Red Bag' },
-      { role: 'bundle', seedId: 'p-red', fetchImpl: fetchImpl as unknown as typeof fetch },
+      { role: 'bundle', seedId: PID.red, fetchImpl: fetchImpl as unknown as typeof fetch },
     )
     expect(fetchImpl).not.toHaveBeenCalled()
     expect(hits).toEqual([])
@@ -79,9 +80,9 @@ describe('listRecommendedProducts sales flag', () => {
       db,
       { ...STORE, primaryDomain: null, accessToken: '' },
       {},
-      { role: 'cross_sell', seedId: 'p-red' },
+      { role: 'cross_sell', seedId: PID.red },
     )
-    expect(hits.map((hit) => hit.catalogId)).toEqual(['p-cheap'])
+    expect(hits.map((hit) => hit.catalogId)).toEqual([PID.cheap])
     expect(hits[0].recommendReasons).toContain('relation_cross_sell')
   })
 
@@ -94,7 +95,7 @@ describe('listRecommendedProducts sales flag', () => {
       db,
       STORE,
       { query: 'Red Bag' },
-      { role: 'cross_sell', seedId: 'p-red', fetchImpl: fetchImpl as unknown as typeof fetch },
+      { role: 'cross_sell', seedId: PID.red, fetchImpl: fetchImpl as unknown as typeof fetch },
     )
     expect(fetchImpl).toHaveBeenCalled()
     const { data } = await db.from('catalog_recommendation_events').select()
@@ -113,7 +114,7 @@ describe('listRecommendedProducts sales flag', () => {
       db,
       STORE,
       { query: 'Red Bag' },
-      { role: 'bundle', seedId: 'p-red', fetchImpl: fetchOn as unknown as typeof fetch },
+      { role: 'bundle', seedId: PID.red, fetchImpl: fetchOn as unknown as typeof fetch },
     )
     expect(fetchOn).not.toHaveBeenCalled()
     expect(onHits).toEqual([])
@@ -133,7 +134,7 @@ describe('listRecommendedProducts sales flag', () => {
       db,
       STORE,
       { query: 'Red Bag' },
-      { role: 'similar', seedId: 'p-red', fetchImpl: fetchOff as unknown as typeof fetch },
+      { role: 'similar', seedId: PID.red, fetchImpl: fetchOff as unknown as typeof fetch },
     )
     expect(fetchOff).toHaveBeenCalled()
   })
@@ -157,7 +158,7 @@ describe('recommend_products tool sales output', () => {
         customerText: 'complete the look',
       },
       'recommend_products',
-      { role: 'cross_sell', seed_id: 'p-red' },
+      { role: 'cross_sell', seed_id: PID.red },
     )
     const body = JSON.parse(result.json) as {
       recommendations?: { id: string; reasons: string[]; mode: string }[]
@@ -165,7 +166,7 @@ describe('recommend_products tool sales output', () => {
     }
     expect(body.note).toBe('complete_the_look')
     expect(body.recommendations?.[0]).toMatchObject({
-      id: 'p-cheap',
+      id: PID.cheap,
       mode: 'cross_sell',
     })
     expect(body.recommendations?.[0].reasons).toContain('relation_cross_sell')
@@ -180,7 +181,7 @@ describe('recommend_products tool sales output', () => {
         contactPhone: null,
       },
       'recommend_products',
-      { role: 'bundle', seed_id: 'p-red' },
+      { role: 'bundle', seed_id: PID.red },
     )
     const body = JSON.parse(result.json) as { products: unknown[]; note?: string }
     expect(body.products).toEqual([])
@@ -197,7 +198,7 @@ describe('recommend_products tool sales output', () => {
         customerText: 'complete the look',
       },
       'recommend_products',
-      { role: 'cross_sell', seed_id: 'p-red' },
+      { role: 'cross_sell', seed_id: PID.red },
     )
     const body = JSON.parse(result.json) as { note?: string }
     expect(body.note).toBeUndefined()

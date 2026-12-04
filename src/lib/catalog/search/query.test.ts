@@ -10,10 +10,11 @@ import {
   sanitizeFtsQuery,
   searchCatalog,
 } from './query'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 function product(overrides: Partial<Record<string, unknown>> = {}) {
   return {
-    id: 'p-red',
+    id: PID.red,
     account_id: 'acct-a',
     handle: 'red-bag',
     title: 'Red Bag',
@@ -37,7 +38,7 @@ function variant(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     id: 'v-red',
     account_id: 'acct-a',
-    product_id: 'p-red',
+    product_id: PID.red,
     title: 'Medium',
     sku: 'BAG-RED',
     price: 49,
@@ -56,7 +57,7 @@ function media(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     id: 'm-red',
     account_id: 'acct-a',
-    product_id: 'p-red',
+    product_id: PID.red,
     url: 'https://cdn.example/red.jpg',
     alt: 'Red bag',
     role: 'hero',
@@ -93,7 +94,7 @@ describe('searchCatalog', () => {
     catalog_products: [
       product(),
       product({
-        id: 'p-blue',
+        id: PID.blue,
         handle: 'blue-sneakers',
         title: 'Blue Sneakers',
         description: 'Canvas runners',
@@ -104,7 +105,7 @@ describe('searchCatalog', () => {
         created_at: '2026-09-05T00:00:00.000Z',
       }),
       product({
-        id: 'p-draft',
+        id: PID.draft,
         handle: 'secret-draft',
         title: 'Draft Coat',
         description: 'Not listed',
@@ -112,7 +113,7 @@ describe('searchCatalog', () => {
         published_at: '2026-09-07T00:00:00.000Z',
       }),
       product({
-        id: 'p-b',
+        id: PID.b,
         account_id: 'acct-b',
         handle: 'red-bag',
         title: 'Other Shop Red Bag',
@@ -122,7 +123,7 @@ describe('searchCatalog', () => {
       variant(),
       variant({
         id: 'v-blue',
-        product_id: 'p-blue',
+        product_id: PID.blue,
         title: 'Blue / 8',
         sku: 'SNK-BLU',
         price: 80,
@@ -131,28 +132,28 @@ describe('searchCatalog', () => {
       }),
       variant({
         id: 'v-draft',
-        product_id: 'p-draft',
+        product_id: PID.draft,
         sku: 'DRAFT-1',
         retailer_id: 'DRAFT-1',
       }),
       variant({
         id: 'v-b',
         account_id: 'acct-b',
-        product_id: 'p-b',
+        product_id: PID.b,
         sku: 'OTHER-RED',
         retailer_id: 'OTHER-RED',
       }),
     ],
     catalog_media: [
       media(),
-      media({ id: 'm-blue', product_id: 'p-blue', url: 'https://cdn.example/blue.jpg' }),
+      media({ id: 'm-blue', product_id: PID.blue, url: 'https://cdn.example/blue.jpg' }),
     ],
     catalog_external_ids: [],
     catalog_collections: [
       { id: 'col-1', account_id: 'acct-a', handle: 'mens', title: 'Men', status: 'active' },
     ],
     catalog_product_collections: [
-      { account_id: 'acct-a', product_id: 'p-blue', collection_id: 'col-1' },
+      { account_id: 'acct-a', product_id: PID.blue, collection_id: 'col-1' },
     ],
     catalog_attributes: [
       { id: 'a-1', account_id: 'acct-a', key: 'material', label: 'Material' },
@@ -161,7 +162,7 @@ describe('searchCatalog', () => {
       {
         id: 'av-1',
         account_id: 'acct-a',
-        product_id: 'p-red',
+        product_id: PID.red,
         variant_id: 'v-red',
         attribute_id: 'a-1',
         value: 'leather',
@@ -172,17 +173,17 @@ describe('searchCatalog', () => {
   it('finds title, brand, SKU, and handle matches and excludes drafts and other accounts', async () => {
     const db = createCatalogMemoryDb(seed)
     const byTitle = await searchCatalog(db, { accountId: 'acct-a', text: 'red bag' })
-    expect(byTitle.map((p) => p.id)).toEqual(['p-red'])
+    expect(byTitle.map((p) => p.id)).toEqual([PID.red])
     expect(byTitle[0]?.variants[0]?.sku).toBe('BAG-RED')
 
     const byBrand = await searchCatalog(db, { accountId: 'acct-a', text: 'Stride' })
     expect(byBrand.map((p) => p.handle)).toEqual(['blue-sneakers'])
 
     const bySku = await searchCatalog(db, { accountId: 'acct-a', text: 'BAG-RED' })
-    expect(bySku.map((p) => p.id)).toEqual(['p-red'])
+    expect(bySku.map((p) => p.id)).toEqual([PID.red])
 
     const byHandle = await searchCatalog(db, { accountId: 'acct-a', text: 'blue-sneakers' })
-    expect(byHandle.map((p) => p.id)).toEqual(['p-blue'])
+    expect(byHandle.map((p) => p.id)).toEqual([PID.blue])
 
     const drafts = await searchCatalog(db, { accountId: 'acct-a', text: 'Draft Coat' })
     expect(drafts).toEqual([])
@@ -195,34 +196,34 @@ describe('searchCatalog', () => {
       priceMax: 60,
       sort: 'newest',
     })
-    expect(priced.map((p) => p.id)).toEqual(['p-red'])
+    expect(priced.map((p) => p.id)).toEqual([PID.red])
 
     const oos = createCatalogMemoryDb({
       ...seed,
       catalog_variants: seed.catalog_variants.map((row) =>
-        row.product_id === 'p-red' ? { ...row, available: false } : row,
+        row.product_id === PID.red ? { ...row, available: false } : row,
       ),
     })
     const inStock = await searchCatalog(oos, { accountId: 'acct-a', inStock: true })
-    expect(inStock.map((p) => p.id)).toEqual(['p-blue'])
+    expect(inStock.map((p) => p.id)).toEqual([PID.blue])
 
     const sized = await searchCatalog(db, {
       accountId: 'acct-a',
       option: { name: 'Size', value: 'M' },
     })
-    expect(sized.map((p) => p.id)).toEqual(['p-red'])
+    expect(sized.map((p) => p.id)).toEqual([PID.red])
 
     const leather = await searchCatalog(db, {
       accountId: 'acct-a',
       attribute: { key: 'material', value: 'leather' },
     })
-    expect(leather.map((p) => p.id)).toEqual(['p-red'])
+    expect(leather.map((p) => p.id)).toEqual([PID.red])
 
     const mens = await searchCatalog(db, {
       accountId: 'acct-a',
       collectionHandle: 'mens',
     })
-    expect(mens.map((p) => p.id)).toEqual(['p-blue'])
+    expect(mens.map((p) => p.id)).toEqual([PID.blue])
 
     const missing = await searchCatalog(db, {
       accountId: 'acct-a',
@@ -234,10 +235,10 @@ describe('searchCatalog', () => {
   it('sorts newest and by price', async () => {
     const db = createCatalogMemoryDb(seed)
     const newest = await listNewArrivalsCatalog(db, 'acct-a', 10)
-    expect(newest.map((p: CatalogProduct) => p.id)).toEqual(['p-blue', 'p-red'])
+    expect(newest.map((p: CatalogProduct) => p.id)).toEqual([PID.blue, PID.red])
 
     const cheap = await searchCatalog(db, { accountId: 'acct-a', sort: 'price_asc' })
-    expect(cheap.map((p) => p.id)).toEqual(['p-red', 'p-blue'])
+    expect(cheap.map((p) => p.id)).toEqual([PID.red, PID.blue])
   })
 
   it('returns an empty list when the account catalog is empty', async () => {
@@ -249,43 +250,43 @@ describe('searchCatalog', () => {
     const db = createCatalogMemoryDb({
       catalog_products: [
         product({
-          id: 'p-cam',
+          id: PID.cam,
           handle: 'kids-digital-camera',
           title: 'Kids Digital Camera',
           description: 'HD photo and video camera for children',
         }),
         product({
-          id: 'p-kitchen',
+          id: PID.kitchen,
           handle: 'itoys-wash-up-kitchen-set',
           title: 'Itoys Wash Up Kitchen Set',
           description: 'Kitchen sink play set with running water',
         }),
         product({
-          id: 'p-nail',
+          id: PID.nail,
           handle: 'baby-electric-nail-trimmer',
           title: 'Baby Electric Nail Trimmer',
           description: 'Safe nail care kit',
           published_at: '2026-09-12T00:00:00.000Z',
         }),
         product({
-          id: 'p-teddy',
+          id: PID.teddy,
           handle: 'breathing-teddy-bear',
           title: 'Breathing Teddy Bear Plush Toy',
           description: 'Surface-washable stuffed animal',
         }),
       ],
       catalog_variants: [
-        variant({ id: 'v-cam', product_id: 'p-cam', sku: 'CAM-1', retailer_id: 'CAM-1' }),
+        variant({ id: 'v-cam', product_id: PID.cam, sku: 'CAM-1', retailer_id: 'CAM-1' }),
         variant({
           id: 'v-kitchen',
-          product_id: 'p-kitchen',
+          product_id: PID.kitchen,
           sku: 'WASH-1',
           retailer_id: 'WASH-1',
         }),
-        variant({ id: 'v-nail', product_id: 'p-nail', sku: 'NAIL-1', retailer_id: 'NAIL-1' }),
+        variant({ id: 'v-nail', product_id: PID.nail, sku: 'NAIL-1', retailer_id: 'NAIL-1' }),
         variant({
           id: 'v-teddy',
-          product_id: 'p-teddy',
+          product_id: PID.teddy,
           sku: 'TED-1',
           retailer_id: 'TED-1',
         }),
@@ -302,11 +303,11 @@ describe('searchCatalog', () => {
       accountId: 'acct-a',
       text: 'I would like to know about the toy camera',
     })
-    expect(cameras.map((p) => p.id)[0]).toBe('p-cam')
-    expect(cameras.map((p) => p.id)).not.toContain('p-nail')
+    expect(cameras.map((p) => p.id)[0]).toBe(PID.cam)
+    expect(cameras.map((p) => p.id)).not.toContain(PID.nail)
 
     const washup = await searchCatalog(db, { accountId: 'acct-a', text: 'Washup toy' })
-    expect(washup.map((p) => p.id)[0]).toBe('p-kitchen')
+    expect(washup.map((p) => p.id)[0]).toBe(PID.kitchen)
   })
 
   it('ranks title matches ahead of description noise and newest SKUs', async () => {
@@ -322,14 +323,14 @@ describe('searchCatalog', () => {
           }),
         ),
         product({
-          id: 'p-cam',
+          id: PID.cam,
           handle: 'kids-digital-camera',
           title: 'Kids Digital Camera',
           description: 'HD photo camera',
           published_at: '2026-01-01T00:00:00.000Z',
         }),
         product({
-          id: 'p-tee',
+          id: PID.tee,
           handle: 'cotton-t-shirt',
           title: 'Cotton T-Shirt',
           description: 'Everyday tee',
@@ -344,8 +345,8 @@ describe('searchCatalog', () => {
             retailer_id: `SET-${i}`,
           }),
         ),
-        variant({ id: 'v-cam', product_id: 'p-cam', sku: 'CAM-1', retailer_id: 'CAM-1' }),
-        variant({ id: 'v-tee', product_id: 'p-tee', sku: 'TEE-1', retailer_id: 'TEE-1' }),
+        variant({ id: 'v-cam', product_id: PID.cam, sku: 'CAM-1', retailer_id: 'CAM-1' }),
+        variant({ id: 'v-tee', product_id: PID.tee, sku: 'TEE-1', retailer_id: 'TEE-1' }),
       ],
       catalog_media: [],
       catalog_external_ids: [],
@@ -356,9 +357,9 @@ describe('searchCatalog', () => {
     })
 
     const cameras = await searchCatalog(db, { accountId: 'acct-a', text: 'toy camera' })
-    expect(cameras.map((p) => p.id)[0]).toBe('p-cam')
+    expect(cameras.map((p) => p.id)[0]).toBe(PID.cam)
 
     const tees = await searchCatalog(db, { accountId: 'acct-a', text: 't-shirt' })
-    expect(tees.map((p) => p.id)).toContain('p-tee')
+    expect(tees.map((p) => p.id)).toContain(PID.tee)
   })
 })

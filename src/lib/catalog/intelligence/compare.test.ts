@@ -3,12 +3,13 @@ import { createCatalogMemoryDb } from '../search/memory-db'
 import { compareCatalogProducts } from './compare'
 import { UNAVAILABLE } from './types'
 import { intelSeed } from './facts.test'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 describe('compareCatalogProducts', () => {
   it('compares two products with price, variant, and attribute rows', async () => {
     const db = createCatalogMemoryDb(intelSeed())
-    const result = await compareCatalogProducts(db, 'acct-a', ['p-red', 'p-navy'])
-    expect(result.products.map((product) => product.id)).toEqual(['p-red', 'p-navy'])
+    const result = await compareCatalogProducts(db, 'acct-a', [PID.red, PID.navy])
+    expect(result.products.map((product) => product.id)).toEqual([PID.red, PID.navy])
     const price = result.comparison.rows.find((row) => row.field === 'price')
     expect(price?.values).toEqual(['INR 49', 'INR 55'])
     const compareAt = result.comparison.rows.find((row) => row.field === 'compare_at')
@@ -33,10 +34,10 @@ describe('compareCatalogProducts', () => {
   it('caps at three products and notes omitted ids', async () => {
     const db = createCatalogMemoryDb(intelSeed())
     const result = await compareCatalogProducts(db, 'acct-a', [
-      'p-red',
-      'p-navy',
-      'p-gold',
-      'p-cheap',
+      PID.red,
+      PID.navy,
+      PID.gold,
+      PID.cheap,
     ])
     expect(result.products).toHaveLength(3)
     expect(result.comparison.notes).toContain('Compared the first 3 products only.')
@@ -57,8 +58,8 @@ describe('compareCatalogProducts', () => {
 
   it('does not compare another account’s product', async () => {
     const db = createCatalogMemoryDb(intelSeed())
-    const result = await compareCatalogProducts(db, 'acct-a', ['p-red', 'p-b'])
-    expect(result.products.map((product) => product.id)).toEqual(['p-red'])
+    const result = await compareCatalogProducts(db, 'acct-a', [PID.red, PID.b])
+    expect(result.products.map((product) => product.id)).toEqual([PID.red])
     expect(result.comparison.notes[0]).toMatch(/Need two catalog products/)
   })
 })

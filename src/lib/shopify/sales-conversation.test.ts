@@ -14,6 +14,7 @@ import {
   type SalesTurnKind,
 } from './sales-turn'
 import type { ShopifyProductHit } from './types'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 const FOCUSED_HIT: ShopifyProductHit = {
   id: 'gid://shopify/Product/red',
@@ -66,8 +67,8 @@ describe('15-turn focused sales conversation', () => {
       title: 'Red Bag',
     }
     let shopping = emptyShoppingContext()
-    shopping.selectedIds = ['p-red']
-    shopping.shownIds = ['p-red']
+    shopping.selectedIds = [PID.red]
+    shopping.shownIds = [PID.red]
     const kinds: SalesTurnKind[] = []
     const skippedLlm: boolean[] = []
 
@@ -88,7 +89,7 @@ describe('15-turn focused sales conversation', () => {
       if (focus && unlocksCatalogBrowse(turn.kind) && turn.kind === 'product_switch') {
         shopping = {
           ...shopping,
-          rejectedIds: [focus.handle === 'red-bag' ? 'p-red' : 'p-navy', ...shopping.rejectedIds],
+          rejectedIds: [focus.handle === 'red-bag' ? PID.red : PID.navy, ...shopping.rejectedIds],
         }
         focus = null
       } else if (unlocksCatalogBrowse(turn.kind)) {
@@ -153,8 +154,8 @@ describe('15-turn focused sales conversation', () => {
 
     expect((await play('ഇത് വേണ്ട')).kind).toBe('product_switch')
     expect(focus).toBeNull()
-    expect(shopping.rejectedIds).toContain('p-red')
-    expect(shopping.selectedIds).not.toContain('p-red')
+    expect(shopping.rejectedIds).toContain(PID.red)
+    expect(shopping.selectedIds).not.toContain(PID.red)
 
     expect((await play('വേറെ saree')).kind).toBe('product_switch')
     expect((await play('₹3000 ഉള്ളിൽ')).kind).toBe('budget_change')
@@ -164,15 +165,15 @@ describe('15-turn focused sales conversation', () => {
     shopping = await mergeShoppingContext(db, {
       accountId: 'acct-a',
       previous: shopping,
-      selectedIds: ['p-navy'],
-      shownIds: ['p-navy'],
+      selectedIds: [PID.navy],
+      shownIds: [PID.navy],
       text: 'this Navy Bag',
     })
 
     expect((await play('what is this?')).kind).toBe('product_question')
     expect(focus?.handle).toBe('navy-bag')
-    expect(shopping.rejectedIds).toContain('p-red')
-    expect(shopping.selectedIds).not.toContain('p-red')
+    expect(shopping.rejectedIds).toContain(PID.red)
+    expect(shopping.selectedIds).not.toContain(PID.red)
 
     expect((await play('another color')).kind).toBe('variant_change')
     expect((await play('actually blue')).kind).toBe('variant_change')
@@ -231,8 +232,8 @@ describe('15-turn focused sales conversation', () => {
       title: 'Red Bag',
     }
     let shopping = emptyShoppingContext()
-    shopping.selectedIds = ['p-red']
-    shopping.shownIds = ['p-red']
+    shopping.selectedIds = [PID.red]
+    shopping.shownIds = [PID.red]
     shopping.maxPrice = 3000
 
     async function play(text: string) {
@@ -240,7 +241,7 @@ describe('15-turn focused sales conversation', () => {
       if (focus && unlocksCatalogBrowse(turn.kind) && turn.kind === 'product_switch') {
         shopping = {
           ...shopping,
-          rejectedIds: [focus.handle === 'red-bag' ? 'p-red' : 'p-navy', ...shopping.rejectedIds],
+          rejectedIds: [focus.handle === 'red-bag' ? PID.red : PID.navy, ...shopping.rejectedIds],
         }
         focus = null
       } else if (unlocksCatalogBrowse(turn.kind)) {
@@ -265,9 +266,9 @@ describe('15-turn focused sales conversation', () => {
 
     expect((await play('new products kanik')).kind).toBe('product_switch')
     expect(focus).toBeNull()
-    expect(shopping.rejectedIds).toContain('p-red')
+    expect(shopping.rejectedIds).toContain(PID.red)
     expect(shopping.maxPrice).toBe(3000)
-    expect(shopping.selectedIds).not.toContain('p-red')
+    expect(shopping.selectedIds).not.toContain(PID.red)
 
     expect((await play('പുതിയ saree കാണിക്കൂ')).kind).toBe('product_switch')
     expect(shopping.categoryHint).toBe('saree')
@@ -277,14 +278,14 @@ describe('15-turn focused sales conversation', () => {
     shopping = await mergeShoppingContext(db, {
       accountId: 'acct-a',
       previous: shopping,
-      selectedIds: ['p-navy'],
-      shownIds: ['p-navy'],
+      selectedIds: [PID.navy],
+      shownIds: [PID.navy],
       text: 'this Navy Bag',
     })
 
     expect((await play('size M')).kind).toBe('variant_change')
     expect(focus?.handle).toBe('navy-bag')
-    expect(shopping.rejectedIds).toContain('p-red')
+    expect(shopping.rejectedIds).toContain(PID.red)
     expect(wantsProductOrder('new products kanik')).toBe(false)
   })
 })

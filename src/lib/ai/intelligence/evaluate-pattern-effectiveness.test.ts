@@ -13,6 +13,7 @@ import {
   nextRetrievalEligible,
   observedSuccessRate,
 } from './pattern-effectiveness-types'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 const unusedDb = {} as SupabaseClient
 
@@ -209,7 +210,7 @@ describe('evaluateAccountPatternEffectiveness', () => {
     await evaluateAccountPatternEffectiveness(unusedDb, 'acct-a', {
       loadMode: async () => 'on',
       loadUsages: async () => [
-        usage({ id: 'u-b', pattern_id: 'p-b', account_id: 'acct-b' }),
+        usage({ id: 'u-b', pattern_id: PID.b, account_id: 'acct-b' }),
       ],
       loadTerminalEvents: async () => [],
       loadEligibility: async () => [],

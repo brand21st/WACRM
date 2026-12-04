@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { createCatalogMemoryDb } from '../search/memory-db'
 import { attachCatalogFacts, loadCatalogFacts } from './facts'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 export function intelProduct(
   overrides: Partial<Record<string, unknown>> = {},
 ): Record<string, unknown> {
   return {
-    id: 'p-red',
+    id: PID.red,
     account_id: 'acct-a',
     handle: 'red-bag',
     title: 'Red Bag',
@@ -32,7 +33,7 @@ export function intelVariant(
   return {
     id: 'v-red',
     account_id: 'acct-a',
-    product_id: 'p-red',
+    product_id: PID.red,
     title: 'Red / M',
     sku: 'BAG-RED',
     price: 49,
@@ -55,7 +56,7 @@ export function intelSeed() {
     catalog_products: [
       intelProduct(),
       intelProduct({
-        id: 'p-navy',
+        id: PID.navy,
         handle: 'navy-bag',
         title: 'Navy Bag',
         description: 'Leather backpack',
@@ -63,7 +64,7 @@ export function intelSeed() {
         price_max: 55,
       }),
       intelProduct({
-        id: 'p-gold',
+        id: PID.gold,
         handle: 'gold-bag',
         title: 'Gold Bag',
         description: 'Evening clutch',
@@ -72,7 +73,7 @@ export function intelSeed() {
         price_max: 80,
       }),
       intelProduct({
-        id: 'p-cheap',
+        id: PID.cheap,
         handle: 'canvas-tote',
         title: 'Canvas Tote',
         description: 'Everyday tote',
@@ -81,7 +82,7 @@ export function intelSeed() {
         price_max: 29,
       }),
       intelProduct({
-        id: 'p-oos',
+        id: PID.oos,
         handle: 'sold-out-bag',
         title: 'Sold Out Bag',
         description: 'Unavailable',
@@ -89,7 +90,7 @@ export function intelSeed() {
         price_max: 50,
       }),
       intelProduct({
-        id: 'p-b',
+        id: PID.b,
         account_id: 'acct-b',
         handle: 'other-red-bag',
         title: 'Other Shop Red Bag',
@@ -101,7 +102,7 @@ export function intelSeed() {
       intelVariant(),
       intelVariant({
         id: 'v-navy',
-        product_id: 'p-navy',
+        product_id: PID.navy,
         title: 'Navy / M',
         sku: 'BAG-NAVY',
         price: 55,
@@ -114,7 +115,7 @@ export function intelSeed() {
       }),
       intelVariant({
         id: 'v-gold',
-        product_id: 'p-gold',
+        product_id: PID.gold,
         title: 'Gold',
         sku: 'BAG-GOLD',
         price: 80,
@@ -124,7 +125,7 @@ export function intelSeed() {
       }),
       intelVariant({
         id: 'v-cheap',
-        product_id: 'p-cheap',
+        product_id: PID.cheap,
         title: 'Canvas',
         sku: 'TOTE-1',
         price: 29,
@@ -134,7 +135,7 @@ export function intelSeed() {
       }),
       intelVariant({
         id: 'v-oos',
-        product_id: 'p-oos',
+        product_id: PID.oos,
         title: 'Sold Out',
         sku: 'BAG-OOS',
         price: 50,
@@ -146,7 +147,7 @@ export function intelSeed() {
       intelVariant({
         id: 'v-b',
         account_id: 'acct-b',
-        product_id: 'p-b',
+        product_id: PID.b,
         sku: 'OTHER-RED',
         retailer_id: 'OTHER-RED',
       }),
@@ -155,7 +156,7 @@ export function intelSeed() {
       {
         id: 'm-red',
         account_id: 'acct-a',
-        product_id: 'p-red',
+        product_id: PID.red,
         url: 'https://cdn.example/red.jpg',
         alt: 'Red bag',
         role: 'hero',
@@ -167,8 +168,8 @@ export function intelSeed() {
       { id: 'col-bags', account_id: 'acct-a', handle: 'bags', title: 'Bags', status: 'active' },
     ],
     catalog_product_collections: [
-      { account_id: 'acct-a', product_id: 'p-red', collection_id: 'col-bags' },
-      { account_id: 'acct-a', product_id: 'p-navy', collection_id: 'col-bags' },
+      { account_id: 'acct-a', product_id: PID.red, collection_id: 'col-bags' },
+      { account_id: 'acct-a', product_id: PID.navy, collection_id: 'col-bags' },
     ],
     catalog_attributes: [
       { id: 'a-mat', account_id: 'acct-a', key: 'material', label: 'Material' },
@@ -177,7 +178,7 @@ export function intelSeed() {
       {
         id: 'av-red',
         account_id: 'acct-a',
-        product_id: 'p-red',
+        product_id: PID.red,
         variant_id: 'v-red',
         attribute_id: 'a-mat',
         value: 'leather',
@@ -185,7 +186,7 @@ export function intelSeed() {
       {
         id: 'av-navy',
         account_id: 'acct-a',
-        product_id: 'p-navy',
+        product_id: PID.navy,
         variant_id: 'v-navy',
         attribute_id: 'a-mat',
         value: 'leather',
@@ -194,15 +195,15 @@ export function intelSeed() {
     catalog_product_relations: [
       {
         account_id: 'acct-a',
-        product_id: 'p-red',
-        related_product_id: 'p-gold',
+        product_id: PID.red,
+        related_product_id: PID.gold,
         kind: 'similar',
         sort_order: 0,
       },
       {
         account_id: 'acct-a',
-        product_id: 'p-red',
-        related_product_id: 'p-cheap',
+        product_id: PID.red,
+        related_product_id: PID.cheap,
         kind: 'cross_sell',
         sort_order: 1,
       },
@@ -213,32 +214,32 @@ export function intelSeed() {
 describe('loadCatalogFacts', () => {
   it('batch-loads collections, attributes, and relations', async () => {
     const db = createCatalogMemoryDb(intelSeed())
-    const facts = await loadCatalogFacts(db, 'acct-a', ['p-red', 'p-navy'])
-    expect(facts.collections.get('p-red')?.map((col) => col.title)).toEqual(['Bags'])
-    expect(facts.attributes.get('p-red')?.[0]).toMatchObject({
+    const facts = await loadCatalogFacts(db, 'acct-a', [PID.red, PID.navy])
+    expect(facts.collections.get(PID.red)?.map((col) => col.title)).toEqual(['Bags'])
+    expect(facts.attributes.get(PID.red)?.[0]).toMatchObject({
       key: 'material',
       label: 'Material',
       value: 'leather',
     })
-    expect(facts.relations.get('p-red')?.map((row) => row.kind)).toEqual([
+    expect(facts.relations.get(PID.red)?.map((row) => row.kind)).toEqual([
       'similar',
       'cross_sell',
     ])
-    expect(facts.collections.get('p-navy')?.[0]?.id).toBe('col-bags')
+    expect(facts.collections.get(PID.navy)?.[0]?.id).toBe('col-bags')
   })
 
   it('does not attach another account’s facts', async () => {
     const db = createCatalogMemoryDb(intelSeed())
-    const facts = await loadCatalogFacts(db, 'acct-b', ['p-red'])
-    expect(facts.attributes.get('p-red')).toBeUndefined()
-    expect(facts.relations.get('p-red')).toBeUndefined()
+    const facts = await loadCatalogFacts(db, 'acct-b', [PID.red])
+    expect(facts.attributes.get(PID.red)).toBeUndefined()
+    expect(facts.relations.get(PID.red)).toBeUndefined()
   })
 
   it('attaches facts onto hydrated products', async () => {
     const db = createCatalogMemoryDb(intelSeed())
     const [product] = await attachCatalogFacts(db, 'acct-a', [
       {
-        id: 'p-red',
+        id: PID.red,
         accountId: 'acct-a',
         handle: 'red-bag',
         title: 'Red Bag',

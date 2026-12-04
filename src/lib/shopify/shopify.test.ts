@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import type { CatalogProduct } from '@/lib/catalog'
 
 const catalogSearch = vi.hoisted(() => ({
-  searchCatalog: vi.fn(async () => [] as CatalogProduct[]),
-  listNewArrivalsCatalog: vi.fn(async () => [] as CatalogProduct[]),
+  searchCatalog: vi.fn<(...args: unknown[]) => Promise<CatalogProduct[]>>(
+    async () => [],
+  ),
+  listNewArrivalsCatalog: vi.fn<
+    (...args: unknown[]) => Promise<CatalogProduct[]>
+  >(async () => []),
 }))
 
 vi.mock('@/lib/catalog/search/query', async (importOriginal) => {
@@ -1426,7 +1430,8 @@ describe('executeShopifyTool', () => {
   })
 
   it('offers a near-price alternative instead of new arrivals for a bare price miss', async () => {
-    catalogSearch.searchCatalog.mockImplementation(async (_db, query: { priceMax?: number }) => {
+    catalogSearch.searchCatalog.mockImplementation(async (...args: unknown[]) => {
+      const query = args[1] as { priceMax?: number }
       if (query.priceMax === 499) return []
       return [catalogProduct('Aline Cord Set', 'aline-cord-set', 500)]
     })

@@ -59,7 +59,8 @@ describe('callAction recording payload', () => {
       ...BASE,
       action: 'pre_accept',
     })
-    expect(captured?.body.action).toBe('pre_accept')
-    expect(captured?.body).not.toHaveProperty('recording')
+    const sent = captured as { body: Record<string, unknown> } | null
+    expect(sent?.body.action).toBe('pre_accept')
+    expect(sent?.body).not.toHaveProperty('recording')
   })
 })

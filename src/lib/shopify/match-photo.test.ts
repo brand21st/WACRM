@@ -7,10 +7,12 @@ import {
 } from '@/lib/ai/describe-inbound-image'
 
 const h = vi.hoisted(() => ({
-  searchHybridCatalog: vi.fn(),
+  searchHybridCatalog: vi.fn<(...args: unknown[]) => unknown>(),
   listNewArrivals: vi.fn(),
   hydrateListingImages: vi.fn(async (_config: unknown, hits: unknown) => hits),
-  catalogProductToHit: vi.fn((product: ShopifyProductHit) => product),
+  catalogProductToHit: vi.fn(
+    (...args: unknown[]) => args[0] as ShopifyProductHit,
+  ),
 }))
 
 vi.mock('./catalog', () => ({
@@ -114,7 +116,9 @@ describe('matchProductsFromPhoto', () => {
     h.listNewArrivals.mockReset()
     h.searchHybridCatalog.mockResolvedValue([])
     h.listNewArrivals.mockResolvedValue([])
-    h.catalogProductToHit.mockImplementation((product: ShopifyProductHit) => product)
+    h.catalogProductToHit.mockImplementation(
+      (...args: unknown[]) => args[0] as ShopifyProductHit,
+    )
   })
 
   it('ranks fixture catalog hits from a vision description', async () => {
@@ -146,7 +150,7 @@ describe('matchProductsFromPhoto', () => {
     )
     expect(hits).toHaveLength(1)
     expect(hits[0].title).toBe('Red Leather Tote')
-    expect(hits[0].sku).toBeUndefined()
+    expect((hits[0] as { sku?: unknown }).sku).toBeUndefined()
     expect(
       h.searchHybridCatalog.mock.calls.map((c) => (c[1] as { text?: string }).text),
     ).not.toContain('red leather tote bag with gold zipper')

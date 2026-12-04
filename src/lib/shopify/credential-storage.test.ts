@@ -86,6 +86,7 @@ describe('credential-storage', () => {
   it('leaves a shpat-only custom app without a webhook secret', () => {
     expect(
       packShopifyCredentialForPersist({
+        clientId: null,
         credential: 'shpat_custom_token',
       }),
     ).toBe('shpat_custom_token')

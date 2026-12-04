@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 const enqueueCatalogEmbed = vi.fn().mockResolvedValue(true)
 
@@ -23,15 +24,15 @@ describe('scheduleCatalogEmbed', () => {
 
   it('marks pending and enqueues when the hash is new', async () => {
     const db = createCatalogMemoryDb(intelSeed())
-    await scheduleCatalogEmbed(db, 'acct-a', 'p-red')
+    await scheduleCatalogEmbed(db, 'acct-a', PID.red)
     expect(enqueueCatalogEmbed).toHaveBeenCalledWith({
       accountId: 'acct-a',
-      productId: 'p-red',
+      productId: PID.red,
     })
     const { data } = await db
       .from('catalog_product_embeddings')
       .select('status, model, dimensions')
-      .eq('product_id', 'p-red')
+      .eq('product_id', PID.red)
       .maybeSingle()
     expect(data).toMatchObject({
       status: 'pending',
@@ -42,14 +43,14 @@ describe('scheduleCatalogEmbed', () => {
 
   it('skips enqueue when a ready row already has the same hash', async () => {
     const db = createCatalogMemoryDb(intelSeed())
-    const product = await getProductById(db, 'acct-a', 'p-red')
+    const product = await getProductById(db, 'acct-a', PID.red)
     const [facts] = await attachCatalogFacts(db, 'acct-a', [product!])
     const contentHash = hashCatalogEmbedDocument(
       buildCatalogEmbedDocument(facts ?? product!),
     )
     await db.from('catalog_product_embeddings').upsert(
       {
-        product_id: 'p-red',
+        product_id: PID.red,
         account_id: 'acct-a',
         content_hash: contentHash,
         status: 'ready',
@@ -58,7 +59,7 @@ describe('scheduleCatalogEmbed', () => {
       },
       { onConflict: 'product_id' },
     )
-    await scheduleCatalogEmbed(db, 'acct-a', 'p-red')
+    await scheduleCatalogEmbed(db, 'acct-a', PID.red)
     expect(enqueueCatalogEmbed).not.toHaveBeenCalled()
   })
 })

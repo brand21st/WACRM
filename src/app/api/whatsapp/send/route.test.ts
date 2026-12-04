@@ -165,6 +165,7 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendMediaMessage: vi.fn(),
 }))
 
+import type { NextRequest } from 'next/server'
 import { POST } from './route'
 
 function postContactTemplate(overrides: Record<string, unknown> = {}) {
@@ -181,7 +182,7 @@ function postContactTemplate(overrides: Record<string, unknown> = {}) {
         template_params: ['Acme', '#1234'],
         ...overrides,
       }),
-    }),
+    }) as unknown as NextRequest,
   )
 }
 
@@ -268,7 +269,7 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message_type: 'template', template_name: 'x' }),
-      }),
+      }) as unknown as NextRequest,
     )
     expect(res.status).toBe(400)
   })

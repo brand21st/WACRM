@@ -53,7 +53,7 @@ vi.mock('@/lib/auth/account', async (importOriginal) => {
   return { ...actual, requireRole: mocks.requireRole };
 });
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { GET as getOverview } from '@/app/api/ai/intelligence/overview/route';
 import { GET as getEvents } from '@/app/api/ai/intelligence/events/route';
 import { GET as getVolume } from '@/app/api/ai/intelligence/volume/route';
@@ -83,7 +83,11 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
 }
 
 describe.skipIf(!live)('AI Intelligence e2e — live API + UI', () => {
-  const db = createClient(url!, serviceKey!);
+  // Skipped suites still run their body during collection, so only
+  // build the client when a database is configured.
+  const db = (url && serviceKey
+    ? createClient(url, serviceKey)
+    : null) as unknown as SupabaseClient;
   let accountId = '';
 
   beforeAll(async () => {
@@ -216,12 +220,19 @@ describe.skipIf(!live)('AI Intelligence e2e — live API + UI', () => {
 });
 
 describe('AI Intelligence e2e — localhost HTTP', () => {
+  // Only run against a WACRM server: another app on the same port would
+  // answer every path with 404 and fail these checks for the wrong reason.
   async function probe(): Promise<boolean> {
     try {
-      const res = await fetch(`${E2E_BASE}/api/ai/intelligence/overview`, {
+      const res = await fetch(`${E2E_BASE}/api/health`, {
         redirect: 'manual',
+        signal: AbortSignal.timeout(3_000),
       });
-      return res.status !== 0;
+      if (res.status !== 200) return false;
+      const body = (await res.json().catch(() => null)) as {
+        ok?: unknown;
+      } | null;
+      return body?.ok === true;
     } catch {
       return false;
     }

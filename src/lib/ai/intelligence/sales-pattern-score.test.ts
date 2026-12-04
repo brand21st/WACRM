@@ -11,6 +11,7 @@ import {
   situationFromTurn,
   type ScoreablePattern,
 } from './sales-pattern-score'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 function row(partial: Partial<ScoreablePattern>): ScoreablePattern {
   return {
@@ -105,7 +106,7 @@ describe('scoreSalesPattern', () => {
         context: {
           category: 'saree',
           priceBand: '1000-2999',
-          productId: 'p-red',
+          productId: PID.red,
         },
         eligibleOutcomeCount: 12,
         confidence: 0.8,
@@ -115,7 +116,7 @@ describe('scoreSalesPattern', () => {
         patternType: 'PRICE_OBJECTION',
         category: 'saree',
         priceBand: '1000-2999',
-        productId: 'p-red',
+        productId: PID.red,
       },
       now
     )
@@ -136,11 +137,11 @@ describe('scoreSalesPattern', () => {
     const situation = {
       patternType: 'PRICE_OBJECTION' as const,
       category: 'saree',
-      productId: 'p-red',
+      productId: PID.red,
     }
     const productSpecific = scoreSalesPattern(
       row({
-        context: { productId: 'p-red' },
+        context: { productId: PID.red },
         eligibleOutcomeCount: 5,
         confidence: 0,
       }),
@@ -210,7 +211,7 @@ describe('situationFromTurn', () => {
       ...emptyShoppingContext(),
       categoryHint: 'Kurti',
       maxPrice: 3500,
-      selectedIds: ['p-navy'],
+      selectedIds: [PID.navy],
     }
     const situation = situationFromTurn({
       salesTurn: classifySalesTurn('too expensive'),
@@ -222,7 +223,7 @@ describe('situationFromTurn', () => {
       category: 'kurti',
       priceBand: '3000-4999',
       budgetBand: '3000-4999',
-      productId: 'p-navy',
+      productId: PID.navy,
     })
   })
 

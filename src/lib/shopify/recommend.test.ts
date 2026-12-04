@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ShopifyProductHit, ShopifyStoreConfig } from './types'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 const h = vi.hoisted(() => ({
   searchProducts: vi.fn(),
@@ -398,7 +399,7 @@ describe('executeShopifyTool recommend_products', () => {
         customerText: 'similar bags',
       },
       'recommend_products',
-      { role: 'similar', seed_id: 'p-red', limit: 5 },
+      { role: 'similar', seed_id: PID.red, limit: 5 },
     )
     expect(result.cards.length).toBeGreaterThan(0)
     expect(result.cards.map((card) => card.title)).toContain('Navy Bag')
@@ -415,7 +416,7 @@ describe('executeShopifyTool recommend_products', () => {
         customerText: 'too expensive under 10',
       },
       'recommend_products',
-      { role: 'alternative', seed_id: 'p-red', max_price: 10 },
+      { role: 'alternative', seed_id: PID.red, max_price: 10 },
     )
     expect(result.cards).toEqual([])
     expect(JSON.parse(result.json).note).toMatch(/budget/)
@@ -432,11 +433,11 @@ describe('executeShopifyTool compare_products', () => {
         contactPhone: null,
       },
       'compare_products',
-      { product_ids: ['p-red', 'p-navy'] },
+      { product_ids: [PID.red, PID.navy] },
     )
     const body = JSON.parse(result.json)
     expect(result.cards.map((card) => card.title)).toEqual(['Red Bag', 'Navy Bag'])
-    expect(body.comparison.productIds).toEqual(['p-red', 'p-navy'])
+    expect(body.comparison.productIds).toEqual([PID.red, PID.navy])
     expect(body.comparison.rows.some((row: { field: string }) => row.field === 'price')).toBe(
       true,
     )
@@ -451,7 +452,7 @@ describe('executeShopifyTool compare_products', () => {
         contactPhone: null,
       },
       'compare_products',
-      { product_ids: ['p-red', 'p-navy'] },
+      { product_ids: [PID.red, PID.navy] },
     )
     const body = JSON.parse(result.json)
     expect(result.cards).toEqual([])

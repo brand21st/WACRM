@@ -52,7 +52,8 @@ describe('embedTexts', () => {
     const fetchMock = vi.fn(async () => okEmbeddings(1))
     vi.stubGlobal('fetch', fetchMock)
     await embedTexts('sk-x', ['query'], 'text-embedding-3-small')
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe(
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(String(init.body)).model).toBe(
       'text-embedding-3-small',
     )
   })

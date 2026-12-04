@@ -6,10 +6,11 @@ import {
   buildCatalogEmbedDocument,
   hashCatalogEmbedDocument,
 } from './embed-document'
+import { PID } from '@/lib/catalog/intelligence/fixture-product-ids'
 
 function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
   return {
-    id: 'p-red',
+    id: PID.red,
     accountId: 'acct-a',
     handle: 'red-bag',
     title: 'Red Bag',
@@ -29,7 +30,7 @@ function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
       {
         id: 'v-red',
         accountId: 'acct-a',
-        productId: 'p-red',
+        productId: PID.red,
         title: 'Red / M',
         sku: 'BAG-RED',
         price: 49,
@@ -60,7 +61,7 @@ function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
       {
         id: 'av-1',
         accountId: 'acct-a',
-        productId: 'p-red',
+        productId: PID.red,
         variantId: null,
         attributeId: 'a-mat',
         key: 'material',
@@ -84,7 +85,7 @@ describe('buildCatalogEmbedDocument', () => {
     expect(doc).toContain('Size=M')
     expect(doc).not.toContain('49')
     expect(doc).not.toContain('BAG-RED')
-    expect(doc).not.toContain('p-red')
+    expect(doc).not.toContain(PID.red)
   })
 
   it('omits brand when it equals the shop name', () => {

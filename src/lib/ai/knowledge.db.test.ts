@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, describe, expect, it } from 'vitest'
 import { ingestDocument, retrieveKnowledge } from './knowledge'
 import { fetchScrapedPage } from './scrape'
@@ -42,7 +42,11 @@ const TEST_TITLE = '[WACRM-KB-TEST] About TestCo'
 const describeLive = url && serviceKey ? describe : describe.skip
 
 describeLive('knowledge RAG live DB', () => {
-  const db = createClient(url!, serviceKey!)
+  // Skipped suites still run their body during collection, so only
+  // build the client when a database is configured.
+  const db = (url && serviceKey
+    ? createClient(url, serviceKey)
+    : null) as unknown as SupabaseClient
   const createdIds: string[] = []
 
   afterAll(async () => {

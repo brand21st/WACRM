@@ -142,7 +142,7 @@ export function isPresetNameForTrigger(
 export function applyRequirements(
   body: string,
   notes: string,
-  maxLen = TEMPLATE_LIMITS.bodyMaxLength,
+  maxLen: number = TEMPLATE_LIMITS.bodyMaxLength,
 ): string {
   const base = body.trim()
   const extra = notes.trim()

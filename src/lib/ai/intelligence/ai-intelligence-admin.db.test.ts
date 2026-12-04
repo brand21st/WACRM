@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import {
   getAccountExperimentDetail,
@@ -46,7 +46,11 @@ const live = Boolean(url && serviceKey)
 const FOREIGN_ID = '00000000-0000-4000-8000-000000000099'
 
 describe.skipIf(!live)('AI Intelligence admin helpers against live DB', () => {
-  const db = createClient(url!, serviceKey!)
+  // Skipped suites still run their body during collection, so only
+  // build the client when a database is configured.
+  const db = (url && serviceKey
+    ? createClient(url, serviceKey)
+    : null) as unknown as SupabaseClient
 
   async function merchantAccountId(): Promise<string> {
     const { data, error } = await db
