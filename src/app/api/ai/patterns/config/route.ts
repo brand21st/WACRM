@@ -20,7 +20,14 @@ export async function GET() {
       supabaseAdmin(),
       accountId
     );
-    return NextResponse.json({ sales_pattern_retrieval: mode });
+    return NextResponse.json({
+      sales_pattern_retrieval: mode,
+      live_retrieval_allowed:
+        isControlledAiAccountApproved(accountId) &&
+        !isEnvironmentKillSwitchEnabled(
+          process.env.AI_INTELLIGENCE_KILL_LIVE_RETRIEVAL
+        ),
+    });
   } catch (err) {
     return toErrorResponse(err);
   }

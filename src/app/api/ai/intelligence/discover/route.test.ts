@@ -52,4 +52,22 @@ describe('POST /api/ai/intelligence/discover', () => {
     expect(res.status).toBe(403)
     expect(mocks.discoverAccountPatterns).not.toHaveBeenCalled()
   })
+
+  it('rate-limits repeated discovery runs per user', async () => {
+    mocks.requireRole.mockResolvedValue({
+      accountId: 'acct-1',
+      userId: 'rate-limit-user',
+    })
+    mocks.discoverAccountPatterns.mockResolvedValue({
+      accountId: 'acct-1',
+      wrote: 0,
+      staleUpdated: 0,
+      skipped: true,
+      reason: 'no_events',
+    })
+    let last: Response | null = null
+    for (let i = 0; i < 31; i += 1) last = await POST()
+    expect(last?.status).toBe(429)
+    expect(mocks.discoverAccountPatterns).toHaveBeenCalledTimes(30)
+  })
 })

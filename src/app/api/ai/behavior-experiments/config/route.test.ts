@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   loadExperimentConfigExtras: vi.fn(),
   setAiBehaviorOptimizationMode: vi.fn(),
   isControlledAiAccountApproved: vi.fn(() => false),
+  isEnvironmentKillSwitchEnabled: vi.fn(() => false),
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => {
@@ -38,6 +39,7 @@ vi.mock('@/lib/ai/intelligence/ai-intelligence-admin', () => ({
 
 vi.mock('@/lib/ai/intelligence/controlled-ai-prerequisites', () => ({
   isControlledAiAccountApproved: mocks.isControlledAiAccountApproved,
+  isEnvironmentKillSwitchEnabled: mocks.isEnvironmentKillSwitchEnabled,
 }));
 
 import { ForbiddenError } from '@/lib/auth/account';
@@ -97,5 +99,49 @@ describe('GET /api/ai/behavior-experiments/config', () => {
       { mocked: true },
       'acct-1'
     );
+  });
+});
+
+describe('/api/ai/behavior-experiments/config approval status', () => {
+  beforeEach(() => {
+    mocks.isControlledAiAccountApproved.mockReset();
+    mocks.isEnvironmentKillSwitchEnabled.mockReset();
+    mocks.isEnvironmentKillSwitchEnabled.mockReturnValue(false);
+    mocks.requireRole.mockResolvedValue({ accountId: 'acct-1', userId: 'u1' });
+    mocks.loadAiBehaviorOptimizationMode.mockResolvedValue('off');
+    mocks.loadExperimentConfigExtras.mockResolvedValue({ active_behavior: null, live_experiment: null });
+  });
+
+  it('reports not allowed for accounts outside the allowlist', async () => {
+    mocks.isControlledAiAccountApproved.mockReturnValue(false);
+    const body = await (await GET()).json();
+    expect(body.optimization_allowed).toBe(false);
+  });
+
+  it('reports allowed for approved accounts', async () => {
+    mocks.isControlledAiAccountApproved.mockReturnValue(true);
+    const body = await (await GET()).json();
+    expect(body.optimization_allowed).toBe(true);
+  });
+
+  it('reports not allowed when the kill switch is on', async () => {
+    mocks.isControlledAiAccountApproved.mockReturnValue(true);
+    mocks.isEnvironmentKillSwitchEnabled.mockReturnValue(true);
+    const body = await (await GET()).json();
+    expect(body.optimization_allowed).toBe(false);
+  });
+
+  it('enables for an approved account with the confirmation phrase', async () => {
+    mocks.isControlledAiAccountApproved.mockReturnValue(true);
+    mocks.setAiBehaviorOptimizationMode.mockResolvedValue('on');
+    const res = await PATCH(
+      new Request('http://localhost/api/ai/behavior-experiments/config', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true, confirmation: 'ENABLE CONTROLLED OPTIMIZATION' }),
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.setAiBehaviorOptimizationMode).toHaveBeenCalledWith({ mocked: true }, 'acct-1', 'on');
   });
 });

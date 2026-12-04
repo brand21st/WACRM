@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
+import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import {
   ANALYZE_RECENT_CONFIRMATION,
   clampAnalyzeBatchSize,
@@ -43,7 +44,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { accountId } = await requireRole('admin')
+    const { accountId, userId } = await requireRole('admin')
+    const limit = checkRateLimit(
+      `ai-analyze-recent:${userId}`,
+      RATE_LIMITS.adminAction,
+    )
+    if (!limit.success) return rateLimitResponse(limit)
     const body = (await request.json().catch(() => ({}))) as Record<
       string,
       unknown

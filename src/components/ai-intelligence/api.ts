@@ -114,7 +114,18 @@ export type ExperimentConfig = {
     status: string;
     variant_allocation: number;
   } | null;
+  /** Account is allowlisted and the optimization kill switch is off. */
+  optimization_allowed: boolean;
 };
+
+export type PatternConfig = {
+  mode: 'off' | 'shadow' | 'on';
+  /** Account is allowlisted and the live-retrieval kill switch is off. */
+  live_retrieval_allowed: boolean;
+};
+
+export const ENABLE_LIVE_RETRIEVAL_CONFIRMATION = 'ENABLE LIVE PATTERN RETRIEVAL';
+export const ENABLE_OPTIMIZATION_CONFIRMATION = 'ENABLE CONTROLLED OPTIMIZATION';
 
 export type ObservationEventCount = {
   event_type: string;
@@ -285,6 +296,8 @@ export type QueueOperationsHealth = {
     counts: Record<string, number>;
     oldest_age_seconds: Record<string, number | null>;
   }>;
+  /** False for merchant admins: queue counts span every tenant. */
+  queue_detail_visible?: boolean;
 };
 
 export async function fetchQueueOperations(): Promise<QueueOperationsHealth> {
@@ -402,19 +415,26 @@ export async function fetchPattern(
   };
 }
 
-export async function fetchPatternConfig(): Promise<'off' | 'shadow' | 'on'> {
+export async function fetchPatternConfig(): Promise<PatternConfig> {
   const data = await request('/api/ai/patterns/config');
   const mode = data.sales_pattern_retrieval;
-  return mode === 'shadow' || mode === 'on' ? mode : 'off';
+  return {
+    mode: mode === 'shadow' || mode === 'on' ? mode : 'off',
+    live_retrieval_allowed: data.live_retrieval_allowed === true,
+  };
 }
 
 export async function patchPatternConfig(
-  mode: 'off' | 'shadow' | 'on'
+  mode: 'off' | 'shadow' | 'on',
+  confirmation?: string
 ): Promise<'off' | 'shadow' | 'on'> {
   const data = await request('/api/ai/patterns/config', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sales_pattern_retrieval: mode }),
+    body: JSON.stringify({
+      sales_pattern_retrieval: mode,
+      ...(confirmation ? { confirmation } : {}),
+    }),
   });
   const next = data.sales_pattern_retrieval;
   return next === 'shadow' || next === 'on' ? next : 'off';
@@ -439,16 +459,21 @@ export async function fetchExperimentConfig(): Promise<ExperimentConfig> {
       (data.active_behavior as ExperimentConfig['active_behavior']) ?? null,
     live_experiment:
       (data.live_experiment as ExperimentConfig['live_experiment']) ?? null,
+    optimization_allowed: data.optimization_allowed === true,
   };
 }
 
 export async function patchOptimization(
-  enabled: boolean
+  enabled: boolean,
+  confirmation?: string
 ): Promise<'off' | 'on'> {
   const data = await request('/api/ai/behavior-experiments/config', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify({
+      enabled,
+      ...(confirmation ? { confirmation } : {}),
+    }),
   });
   return data.ai_behavior_optimization === 'on' ? 'on' : 'off';
 }

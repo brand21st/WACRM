@@ -12,7 +12,17 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { GatedButton } from '@/components/ui/gated-button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -23,6 +33,8 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
+  ENABLE_LIVE_RETRIEVAL_CONFIRMATION,
+  ENABLE_OPTIMIZATION_CONFIRMATION,
   IntelligenceApiError,
   fetchExperimentConfig,
   fetchLearningConfig,
@@ -45,6 +57,30 @@ const EMPTY_EXPERIMENT: ExperimentConfig = {
   ai_behavior_optimization: 'off',
   active_behavior: null,
   live_experiment: null,
+  optimization_allowed: false,
+};
+
+const NOT_APPROVED_COPY =
+  'Locked: the platform team has to approve this business before it can be turned on.';
+
+type ConfirmTarget = 'retrieval' | 'optimization';
+
+const CONFIRM_COPY: Record<
+  ConfirmTarget,
+  { title: string; description: string; phrase: string }
+> = {
+  retrieval: {
+    title: 'Turn on live pattern retrieval',
+    description:
+      'Learned sales patterns will start shaping real customer replies. You can switch back to Shadow or Off at any time.',
+    phrase: ENABLE_LIVE_RETRIEVAL_CONFIRMATION,
+  },
+  optimization: {
+    title: 'Turn on controlled AI optimization',
+    description:
+      'Approved experiments will be allowed to change how the AI replies to a share of customers. You can turn this off at any time.',
+    phrase: ENABLE_OPTIMIZATION_CONFIRMATION,
+  },
 };
 
 const EMPTY_LEARNING: LearningConfig = {
@@ -64,6 +100,11 @@ export function SettingsTab({
   onCreateExperiment: () => void;
 }) {
   const [retrieval, setRetrieval] = useState<'off' | 'shadow' | 'on'>('off');
+  const [retrievalAllowed, setRetrievalAllowed] = useState(false);
+  const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(
+    null
+  );
+  const [confirmText, setConfirmText] = useState('');
   const [config, setConfig] = useState<ExperimentConfig | null>(null);
   const [learning, setLearning] = useState<LearningConfig | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +124,8 @@ export function SettingsTab({
           ]);
         if (cancelled) return;
         if (modeResult.status === 'fulfilled') {
-          setRetrieval(modeResult.value);
+          setRetrieval(modeResult.value.mode);
+          setRetrievalAllowed(modeResult.value.live_retrieval_allowed);
         }
         setConfig(
           experimentResult.status === 'fulfilled'
@@ -138,12 +180,15 @@ export function SettingsTab({
     );
   }
 
-  async function changeRetrieval(next: 'off' | 'shadow' | 'on') {
+  async function changeRetrieval(
+    next: 'off' | 'shadow' | 'on',
+    confirmation?: string
+  ) {
     const previous = retrieval;
     setRetrieval(next);
     setSavingRetrieval(true);
     try {
-      const saved = await patchPatternConfig(next);
+      const saved = await patchPatternConfig(next, confirmation);
       setRetrieval(saved);
       toast.success('Sales pattern retrieval updated');
     } catch (err) {
@@ -154,7 +199,7 @@ export function SettingsTab({
     }
   }
 
-  async function changeOptimization(enabled: boolean) {
+  async function changeOptimization(enabled: boolean, confirmation?: string) {
     const previous = config;
     setConfig((current) =>
       current
@@ -163,7 +208,7 @@ export function SettingsTab({
     );
     setSavingOpt(true);
     try {
-      const mode = await patchOptimization(enabled);
+      const mode = await patchOptimization(enabled, confirmation);
       setConfig((current) =>
         current ? { ...current, ai_behavior_optimization: mode } : current
       );
@@ -193,6 +238,29 @@ export function SettingsTab({
       handleApiError(err);
     } finally {
       setSavingLearning(false);
+    }
+  }
+
+  function openConfirm(target: ConfirmTarget) {
+    setConfirmText('');
+    setConfirmTarget(target);
+  }
+
+  function closeConfirm() {
+    setConfirmTarget(null);
+    setConfirmText('');
+  }
+
+  async function submitConfirm() {
+    if (!confirmTarget) return;
+    const { phrase } = CONFIRM_COPY[confirmTarget];
+    if (confirmText !== phrase) return;
+    const target = confirmTarget;
+    closeConfirm();
+    if (target === 'retrieval') {
+      await changeRetrieval('on', phrase);
+    } else {
+      await changeOptimization(true, phrase);
     }
   }
 
@@ -307,7 +375,9 @@ export function SettingsTab({
             <Select
               value={retrieval}
               onValueChange={(value) => {
-                if (value === 'off' || value === 'shadow' || value === 'on') {
+                if (value === 'on') {
+                  openConfirm('retrieval');
+                } else if (value === 'off' || value === 'shadow') {
                   void changeRetrieval(value);
                 }
               }}
@@ -319,8 +389,8 @@ export function SettingsTab({
               <SelectContent>
                 <SelectItem value="off">Off</SelectItem>
                 <SelectItem value="shadow">Shadow</SelectItem>
-                <SelectItem value="on" disabled>
-                  On (approval required)
+                <SelectItem value="on" disabled={!retrievalAllowed}>
+                  {retrievalAllowed ? 'On' : 'On (approval required)'}
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -328,6 +398,9 @@ export function SettingsTab({
           <p className="text-muted-foreground text-sm">
             {RETRIEVAL_HELP[retrieval]}
           </p>
+          {!retrievalAllowed && retrieval !== 'on' ? (
+            <p className="text-muted-foreground text-xs">{NOT_APPROVED_COPY}</p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -350,16 +423,24 @@ export function SettingsTab({
             <div>
               <p className="text-sm font-medium">Optimization</p>
               <p className="text-muted-foreground text-xs">
-                {config.ai_behavior_optimization === 'on' ? 'On' : 'Off'}
+                {config.ai_behavior_optimization === 'on'
+                  ? 'On'
+                  : config.optimization_allowed
+                    ? 'Off'
+                    : 'Off · ' + NOT_APPROVED_COPY}
               </p>
             </div>
             <Switch
               checked={config.ai_behavior_optimization === 'on'}
-              onCheckedChange={(checked) => void changeOptimization(checked)}
+              onCheckedChange={(checked) => {
+                if (checked) openConfirm('optimization');
+                else void changeOptimization(false);
+              }}
               disabled={
                 !canAct ||
                 savingOpt ||
-                config.ai_behavior_optimization === 'off'
+                (config.ai_behavior_optimization === 'off' &&
+                  !config.optimization_allowed)
               }
             />
           </div>
@@ -407,6 +488,46 @@ export function SettingsTab({
           )}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={confirmTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) closeConfirm();
+        }}
+      >
+        {confirmTarget ? (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{CONFIRM_COPY[confirmTarget].title}</DialogTitle>
+              <DialogDescription>
+                {CONFIRM_COPY[confirmTarget].description}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1.5">
+              <Label htmlFor="ai-intelligence-confirm">
+                Type {CONFIRM_COPY[confirmTarget].phrase} to confirm
+              </Label>
+              <Input
+                id="ai-intelligence-confirm"
+                value={confirmText}
+                onChange={(event) => setConfirmText(event.target.value)}
+                autoComplete="off"
+              />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={closeConfirm}>
+                Cancel
+              </Button>
+              <Button
+                onClick={() => void submitConfirm()}
+                disabled={confirmText !== CONFIRM_COPY[confirmTarget].phrase}
+              >
+                Turn on
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

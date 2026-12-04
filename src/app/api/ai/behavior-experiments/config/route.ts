@@ -25,6 +25,11 @@ export async function GET() {
     return NextResponse.json({
       ai_behavior_optimization: mode,
       ...extras,
+      optimization_allowed:
+        isControlledAiAccountApproved(accountId) &&
+        !isEnvironmentKillSwitchEnabled(
+          process.env.AI_INTELLIGENCE_KILL_OPTIMIZATION
+        ),
     });
   } catch (err) {
     return toErrorResponse(err);

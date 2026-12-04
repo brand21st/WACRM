@@ -72,6 +72,13 @@ export function OperationsTab() {
         </CardContent>
       </Card>
 
+      {data.queue_detail_visible === false ? (
+        <p className="text-muted-foreground text-sm">
+          Queue-level detail is shared across all businesses on this server,
+          so it is only shown to platform admins.
+        </p>
+      ) : null}
+
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {data.queues.map((queue) => (
           <Card key={queue.name}>

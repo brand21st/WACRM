@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   loadSalesPatternRetrievalMode: vi.fn(),
   setSalesPatternRetrievalMode: vi.fn(),
   isControlledAiAccountApproved: vi.fn(() => false),
+  isEnvironmentKillSwitchEnabled: vi.fn(() => false),
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => {
@@ -33,6 +34,7 @@ vi.mock('@/lib/ai/intelligence/ai-intelligence-admin', () => ({
 
 vi.mock('@/lib/ai/intelligence/controlled-ai-prerequisites', () => ({
   isControlledAiAccountApproved: mocks.isControlledAiAccountApproved,
+  isEnvironmentKillSwitchEnabled: mocks.isEnvironmentKillSwitchEnabled,
 }));
 
 import { ForbiddenError } from '@/lib/auth/account';
@@ -94,5 +96,48 @@ describe('/api/ai/patterns/config', () => {
     );
     expect(res.status).toBe(409);
     expect(mocks.setSalesPatternRetrievalMode).not.toHaveBeenCalled();
+  });
+});
+
+describe('/api/ai/patterns/config approval status', () => {
+  beforeEach(() => {
+    mocks.isControlledAiAccountApproved.mockReset();
+    mocks.isEnvironmentKillSwitchEnabled.mockReset();
+    mocks.isEnvironmentKillSwitchEnabled.mockReturnValue(false);
+    mocks.requireRole.mockResolvedValue({ accountId: 'acct-1', userId: 'u1' });
+    mocks.loadSalesPatternRetrievalMode.mockResolvedValue('off');
+  });
+
+  it('reports not allowed for accounts outside the allowlist', async () => {
+    mocks.isControlledAiAccountApproved.mockReturnValue(false);
+    const body = await (await GET()).json();
+    expect(body.live_retrieval_allowed).toBe(false);
+  });
+
+  it('reports allowed for approved accounts', async () => {
+    mocks.isControlledAiAccountApproved.mockReturnValue(true);
+    const body = await (await GET()).json();
+    expect(body.live_retrieval_allowed).toBe(true);
+  });
+
+  it('reports not allowed when the kill switch is on', async () => {
+    mocks.isControlledAiAccountApproved.mockReturnValue(true);
+    mocks.isEnvironmentKillSwitchEnabled.mockReturnValue(true);
+    const body = await (await GET()).json();
+    expect(body.live_retrieval_allowed).toBe(false);
+  });
+
+  it('enables for an approved account with the confirmation phrase', async () => {
+    mocks.isControlledAiAccountApproved.mockReturnValue(true);
+    mocks.setSalesPatternRetrievalMode.mockResolvedValue('on');
+    const res = await PATCH(
+      new Request('http://localhost/api/ai/patterns/config', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sales_pattern_retrieval: 'on', confirmation: 'ENABLE LIVE PATTERN RETRIEVAL' }),
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.setSalesPatternRetrievalMode).toHaveBeenCalledWith({ mocked: true }, 'acct-1', 'on');
   });
 });
