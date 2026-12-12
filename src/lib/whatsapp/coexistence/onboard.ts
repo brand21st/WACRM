@@ -11,6 +11,11 @@ import {
 } from '@/lib/whatsapp/meta-api'
 import { invalidateWebhookAppSecretsCache } from '@/lib/whatsapp/webhook-app-secrets'
 import {
+  isMissingSchemaError,
+  syncMessagingAccountSelection,
+  upsertMessagingAccountLink,
+} from '@/lib/whatsapp/messaging-accounts'
+import {
   startCoexistenceSync,
   type CoexistenceSyncOutcome,
 } from '@/lib/whatsapp/coexistence/sync'
@@ -81,9 +86,15 @@ const ALREADY_CLAIMED =
  *      the number is already registered — and immediately start the
  *      one-shot contacts + history sync (24h deadline).
  *
- * New Cloud API numbers still need /register with a 2FA PIN. We leave
- * `registered_at` empty so Settings shows the existing "add your PIN"
- * prompt instead of silently setting a PIN on the merchant's behalf.
+ * New Cloud API numbers still need /register. We leave `registered_at`
+ * empty so Settings asks the admin whether WhatsApp Manager still shows
+ * the Two-step verification tab (legacy PIN) or not (PIN deprecated by
+ * Meta) — there is no API signal for that, and we never set a PIN on the
+ * merchant's behalf.
+ *
+ * The `waba_id` Embedded Signup returns is the Messaging account Meta
+ * created for this partner (account-model Phase 1); it is linked as the
+ * number's default Messaging account.
  */
 export async function completeEmbeddedSignup(args: {
   db: SupabaseClient
@@ -216,6 +227,36 @@ export async function completeEmbeddedSignup(args: {
     throw new EmbeddedSignupError('Failed to save configuration', 500)
   }
   invalidateWebhookAppSecretsCache()
+
+  try {
+    const { data: saved } = await db
+      .from('whatsapp_config')
+      .select('id')
+      .eq('account_id', accountId)
+      .maybeSingle()
+    const configId = (saved as { id?: string } | null)?.id
+    if (configId) {
+      await upsertMessagingAccountLink(db, {
+        accountId,
+        whatsappConfigId: configId,
+        messagingAccountId: input.wabaId,
+        source: 'embedded_signup',
+        makeDefault: true,
+        subscribedAppsAt: subscribedAppsAt ?? undefined,
+      })
+      await syncMessagingAccountSelection(db, {
+        whatsappConfigId: configId,
+        phoneNumberId: input.phoneNumberId,
+      })
+    }
+  } catch (err) {
+    if (!isMissingSchemaError(err)) {
+      console.warn(
+        '[embedded-signup] Messaging account link failed (non-fatal):',
+        err instanceof Error ? err.message : err,
+      )
+    }
+  }
 
   let sync: CoexistenceSyncOutcome | null = null
   if (input.coexistence) {

@@ -76,6 +76,10 @@ vi.mock('@supabase/supabase-js', () => ({
               },
               not: () => Promise.resolve({ data: [], error: null }),
             }),
+            // recordWebhookSeen: update().eq() — best-effort receipt stamp.
+            update: () => ({
+              eq: () => Promise.resolve({ error: null }),
+            }),
           }
         case 'meta_page_connections':
           return {

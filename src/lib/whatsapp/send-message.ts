@@ -19,6 +19,7 @@
 // without duplicating ~250 lines of Meta plumbing.
 // ============================================================
 
+import { MessagingAccountAmbiguousError } from '@/lib/whatsapp/send-routing';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   productFocusFromMessage,
@@ -348,6 +349,19 @@ export async function sendMessageToConversation(
     );
   }
 
+  // Several Messaging accounts linked and none chosen: refuse rather
+  // than let Meta bill an account nobody picked (send-routing.ts).
+  if (
+    config.messaging_account_ambiguous === true &&
+    !config.send_messaging_account_id
+  ) {
+    throw new SendMessageError(
+      'messaging_account_ambiguous',
+      new MessagingAccountAmbiguousError(config.phone_number_id).message,
+      409
+    );
+  }
+
   const accessToken = decrypt(config.access_token);
 
   // Self-heal legacy CBC ciphertexts. Fire-and-forget; idempotent.
@@ -585,6 +599,9 @@ export async function sendMessageToConversation(
 
     if (lastError) throw lastError;
   } catch (err) {
+    if (err instanceof MessagingAccountAmbiguousError) {
+      throw new SendMessageError('messaging_account_ambiguous', err.message, 409);
+    }
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
     console.error('[send-message] Meta send failed for all variants:', message);

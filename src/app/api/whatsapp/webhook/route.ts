@@ -39,6 +39,19 @@ import {
   isCoexistenceWebhookField,
 } from '@/lib/whatsapp/coexistence/webhooks'
 import { dispatchInboundFanout } from '@/lib/inbox/inbound-fanout'
+import {
+  contactForMessage,
+  customerIdentity,
+  recordWebhookSeen,
+  resolveWebhookConnection,
+  type CustomerIdentity,
+  type WebhookConfigRow,
+} from '@/lib/whatsapp/webhook-routing'
+import {
+  applyBroadcastRecipientStatus,
+  applyMessageStatus,
+  type MetaStatusError,
+} from '@/lib/whatsapp/status-update'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -61,7 +74,10 @@ function supabaseAdmin() {
 
 interface WhatsAppMessage {
   id: string
-  from: string
+  /** Customer phone. Meta may omit it for customers who adopted a username. */
+  from?: string
+  /** Business-scoped user ID (BSUID). */
+  from_user_id?: string
   timestamp: string
   type: string
   text?: { body: string }
@@ -130,17 +146,21 @@ interface WhatsAppWebhookEntry {
         phone_number_id: string
       }
       contacts?: Array<{
-        profile: { name: string }
-        wa_id: string
+        profile?: { name?: string }
+        wa_id?: string
+        /** Business-scoped user ID (BSUID). */
+        user_id?: string
       }>
       messages?: WhatsAppMessage[]
       statuses?: Array<{
         id: string
         status: string
         timestamp: string
-        recipient_id: string
+        /** Omitted when the message was sent to a BSUID and no phone is available. */
+        recipient_id?: string
+        recipient_user_id?: string
         type?: string
-        errors?: Array<{ code?: number; title?: string; message?: string }>
+        errors?: MetaStatusError[]
         payment?: {
           reference_id?: string
           transaction?: {
@@ -351,6 +371,33 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       }
 
       const value = change.value
+      if (!value.statuses && !value.messages) continue
+
+      // Resolve the connection (tenant + number) this change belongs to:
+      // by metadata.phone_number_id, checked against the Messaging
+      // account the event arrived through (entry.id). Never "the first
+      // number under the account". See webhook-routing.ts.
+      const phoneNumberId = value.metadata?.phone_number_id
+      const resolution = await resolveWebhookConnection(supabaseAdmin(), {
+        phoneNumberId,
+        entryId: entry.id,
+      })
+      if (!resolution.ok) {
+        console.error(
+          '[webhook] change not routed:',
+          resolution.reason,
+          phoneNumberId,
+          resolution.detail ?? '',
+        )
+        continue
+      }
+      const config = resolution.config
+      if (!resolution.messagingAccountKnown && config.waba_id) {
+        console.warn(
+          '[webhook] event arrived via a Messaging account not linked to this number; routed by phone_number_id:',
+          phoneNumberId,
+        )
+      }
 
       // Handle status updates
       if (value.statuses) {
@@ -378,54 +425,18 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
               console.error('[commerce] address form fallback failed:', err),
             )
           }
-          await handleStatusUpdate(status)
+          await handleStatusUpdate(status, config)
         }
+        await recordWebhookSeen(supabaseAdmin(), config, { inbound: false })
       }
 
       // Handle incoming messages. Bind to locals so TS keeps the
       // narrowed type inside the `.map()` / `mapPool` closures below.
+      // `contacts` may be absent or shorter than `messages`; each
+      // message is paired with its sender by identity, not position.
       const messages = value.messages
       const contacts = value.contacts
-      if (!messages || !contacts) continue
-
-      const phoneNumberId = value.metadata.phone_number_id
-
-      // Find user's config by phone_number_id. `.single()` returns
-      // PGRST116 for both 0 rows AND â‰¥2 rows â€” distinguish them so
-      // operators see the real cause in logs. â‰¥2 rows shouldn't happen
-      // post-migration 013 (UNIQUE constraint), but a row created
-      // before the constraint, or a race, would still surface here.
-      const { data: configRows, error: configError } = await supabaseAdmin()
-        .from('whatsapp_config')
-        .select('*')
-        .eq('phone_number_id', phoneNumberId)
-
-      if (configError) {
-        console.error(
-          'Error fetching whatsapp_config for phone_number_id:',
-          phoneNumberId,
-          configError
-        )
-        continue
-      }
-
-      if (!configRows || configRows.length === 0) {
-        console.error('No config found for phone_number_id:', phoneNumberId)
-        continue
-      }
-
-      if (configRows.length > 1) {
-        console.error(
-          `Multiple configs (${configRows.length}) found for phone_number_id:`,
-          phoneNumberId,
-          'â€” inbound message dropped. Resolve duplicates so each number maps to a single account.',
-          'Account owners:',
-          configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
-        )
-        continue
-      }
-
-      const config = configRows[0]
+      if (!messages || messages.length === 0) continue
 
       const flags = await loadAccountPlatformFlags(config.account_id)
       if (flags?.status === 'suspended') {
@@ -448,15 +459,17 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
         continue
       }
 
-      const jobs = messages.map((message, i) => ({
+      await recordWebhookSeen(supabaseAdmin(), config, { inbound: true })
+
+      const jobs = messages.map((message) => ({
         message,
-        contact: contacts[i] || contacts[0],
+        identity: customerIdentity(message, contactForMessage(message, contacts)),
       }))
-      await mapPool(jobs, 8, async ({ message, contact }) => {
+      await mapPool(jobs, 8, async ({ message, identity }) => {
         try {
           await processMessage(
             message,
-            contact,
+            identity,
             // Tenancy â€” drives every contact / conversation lookup
             // and the engines' active-row dispatch.
             config.account_id,
@@ -482,140 +495,78 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
   }
 }
 
-// The happy-path status ladder â€” pending â†’ sent â†’ delivered â†’ read â†’
-// replied. Webhook replays must never regress a recipient back down
-// this ladder.
-//
-// `failed` is NOT on this ladder. It's a terminal side branch that is
-// only valid from the early states (pending / sent) â€” once Meta has
-// delivered or the user has read or replied, a later "failed" status
-// event is a bug in Meta's pipeline or a spoof attempt and must be
-// ignored.
-const RECIPIENT_STATUS_LADDER = [
-  'pending',
-  'sent',
-  'delivered',
-  'read',
-  'replied',
-] as const
+// Delivery-status ladders (forward-only, `failed` only before
+// delivery) live in src/lib/whatsapp/status-update.ts.
 
-function ladderLevel(s: string): number {
-  const idx = (RECIPIENT_STATUS_LADDER as readonly string[]).indexOf(s)
-  return idx < 0 ? -1 : idx
-}
+async function handleStatusUpdate(
+  status: {
+    id: string
+    status: string
+    timestamp: string
+    recipient_id?: string
+    errors?: MetaStatusError[]
+  },
+  config: WebhookConfigRow,
+) {
+  const accountId = config.account_id
 
-/**
- * Can a recipient transition from `current` to `incoming`?
- *   - Along the ladder, only forward moves are allowed.
- *   - `failed` is accepted only from `pending` or `sent`; it's refused
- *     once the recipient has reached any of the success states.
- */
-function isValidStatusTransition(current: string, incoming: string): boolean {
-  if (incoming === 'failed') {
-    return current === 'pending' || current === 'sent'
-  }
-  if (current === 'failed') {
-    return false // failed is terminal
-  }
-  const ci = ladderLevel(current)
-  const ii = ladderLevel(incoming)
-  if (ii < 0) return false // unknown incoming status
-  if (ci < 0) return true // unknown current â€” accept anything on the ladder
-  return ii > ci
-}
+  // 1) messages — scoped to the tenant that owns the receiving number
+  //    (Meta ids repeat across numbers), forward-only, `failed` only
+  //    before delivery, conditional on the status we read so duplicate
+  //    or out-of-order deliveries can't regress a row.
+  const applied = await applyMessageStatus(supabaseAdmin(), { accountId, status })
 
-async function handleStatusUpdate(status: {
-  id: string
-  status: string
-  timestamp: string
-  recipient_id: string
-}) {
-  // 1) Mirror onto messages (legacy behavior) â€” Meta's status values
-  //    already match the CHECK constraint on messages.status. No
-  //    `.select()`: message_id is NOT unique (migration 009 â€” Meta ids
-  //    repeat across numbers), so this updates 0..N rows and must not
-  //    assume a single row.
-  const { error: msgErr } = await supabaseAdmin()
-    .from('messages')
-    .update({ status: status.status })
-    .eq('message_id', status.id)
+  // 2) broadcast_recipients — same tenant scope and ladder. The
+  //    aggregate trigger re-derives the parent broadcast's counts.
+  await applyBroadcastRecipientStatus(supabaseAdmin(), { accountId, status })
 
-  if (msgErr) {
-    console.error('Error updating message status:', msgErr)
+  if (status.status === 'failed') {
+    const e = status.errors?.[0]
+    console.warn(
+      '[webhook] outbound message failed:',
+      status.id,
+      e?.code ?? '',
+      e?.title ?? '',
+    )
   }
 
-  // Webhook fan-out for this status change happens at the END of this
-  // handler (after the broadcast mirror below), so a slow subscriber
-  // endpoint can't delay the broadcast_recipients update.
-
-  // 2) Mirror onto broadcast_recipients via whatsapp_message_id
-  //    (added in migration 003). The aggregate trigger on
-  //    broadcast_recipients re-derives the parent broadcast's
-  //    sent/delivered/read/failed counts automatically.
-  const tsIso = new Date(parseInt(status.timestamp) * 1000).toISOString()
-
-  const { data: recipient, error: recFetchErr } = await supabaseAdmin()
-    .from('broadcast_recipients')
-    .select('id, status')
-    .eq('whatsapp_message_id', status.id)
-    .maybeSingle()
-
-  if (recFetchErr) {
-    console.error('Error fetching broadcast recipient:', recFetchErr)
-  } else if (
-    recipient &&
-    // Guard transitions â€” forward-only on the success ladder, and
-    // `failed` only from pre-delivered states.
-    isValidStatusTransition(recipient.status, status.status)
+  // First delivered/read receipt proves Vachat → Meta → customer works
+  // for this number ("outbound verified").
+  if (
+    applied.updatedIds.length > 0 &&
+    (status.status === 'delivered' || status.status === 'read') &&
+    !config.outbound_verified_at
   ) {
-    const update: Record<string, unknown> = { status: status.status }
-    if (status.status === 'sent' && !('sent_at' in update)) update.sent_at = tsIso
-    if (status.status === 'delivered') update.delivered_at = tsIso
-    if (status.status === 'read') update.read_at = tsIso
-
-    const { error: recUpdateErr } = await supabaseAdmin()
-      .from('broadcast_recipients')
-      .update(update)
-      .eq('id', recipient.id)
-
-    if (recUpdateErr) {
-      console.error('Error updating broadcast recipient status:', recUpdateErr)
-    }
+    const { error } = await supabaseAdmin()
+      .from('whatsapp_config')
+      .update({ outbound_verified_at: new Date().toISOString() })
+      .eq('id', config.id)
+      .is('outbound_verified_at', null)
+    if (error) console.warn('[webhook] outbound_verified_at update failed:', error.message)
+    config.outbound_verified_at = new Date().toISOString()
   }
 
-  // 3) Webhook fan-out for messages we store (inbox / API sends).
-  //    Runs last so a slow subscriber can't delay the mirrors above.
-  //    Bounded to one row (message_id isn't unique) purely to resolve
-  //    the owning account for delivery.
-  const { data: msgRow } = await supabaseAdmin()
-    .from('messages')
-    .select('id, conversation_id, conversations(account_id)')
-    .eq('message_id', status.id)
-    .limit(1)
-    .maybeSingle()
-
-  if (msgRow) {
-    const conv = msgRow.conversations as { account_id: string } | null
-    const accountId = conv?.account_id
-    if (accountId) {
-      const postbus = await applyPostBusNotificationStatus(
-        supabaseAdmin(),
-        status.id,
-        status.status,
-        msgRow.id as string,
-      )
-      await dispatchWebhookEvent(
-        supabaseAdmin(),
-        accountId,
-        'message.status_updated',
-        {
-          whatsapp_message_id: status.id,
-          conversation_id: msgRow.conversation_id,
-          status: status.status,
-          ...postbus,
-        }
-      )
-    }
+  // 3) Webhook fan-out — only when this event actually moved a stored
+  //    message, so Meta's duplicate retries don't re-notify subscribers.
+  const changed = applied.matched.find((m) => applied.updatedIds.includes(m.id))
+  if (changed) {
+    const postbus = await applyPostBusNotificationStatus(
+      supabaseAdmin(),
+      status.id,
+      status.status,
+      changed.id,
+    )
+    await dispatchWebhookEvent(
+      supabaseAdmin(),
+      accountId,
+      'message.status_updated',
+      {
+        whatsapp_message_id: status.id,
+        conversation_id: changed.conversation_id,
+        status: status.status,
+        ...postbus,
+      }
+    )
   }
 }
 
@@ -710,7 +661,9 @@ async function handleReaction(
 
 async function processMessage(
   message: WhatsAppMessage,
-  contact: { profile: { name: string }; wa_id: string },
+  // Sender identity: phone (wa_id / from) and/or BSUID. Phone can be
+  // absent for customers who adopted a WhatsApp username.
+  identity: CustomerIdentity,
   // Tenancy. Resolved from the matched whatsapp_config row; every
   // contact / conversation / message row created downstream is
   // stamped with this so any member of the account can see it.
@@ -724,15 +677,16 @@ async function processMessage(
   // See parseMessageContent for what it turns off.
   mirrorMedia: boolean
 ) {
-  const senderPhone = normalizePhone(message.from)
-  const contactName = contact.profile.name
+  const senderPhone = identity.phone ? normalizePhone(identity.phone) : ''
+  const contactName = identity.name
 
   // Find or create contact
   const contactOutcome = await findOrCreateContact(
     accountId,
     configOwnerUserId,
     senderPhone,
-    contactName
+    contactName,
+    identity.userId,
   )
   if (!contactOutcome) return
   const contactRecord = contactOutcome.contact
@@ -921,7 +875,7 @@ async function processMessage(
     accessToken,
     channel: 'whatsapp',
     contactDisplayName: contactName,
-    contactDisplayPhone: senderPhone,
+    contactDisplayPhone: senderPhone || identity.userId || '',
     inboundMediaId: message.image?.id ?? message.audio?.id ?? null,
     imageMediaId: message.image?.id ?? null,
     audioMediaId: message.audio?.id ?? null,
@@ -1216,8 +1170,13 @@ async function findOrCreateContact(
   accountId: string,
   configOwnerUserId: string,
   phone: string,
-  name: string
+  name: string,
+  whatsappUserId: string | null = null,
 ): Promise<ContactOutcome | null> {
+  if (!phone) {
+    return findOrCreateContactByUserId(accountId, configOwnerUserId, name, whatsappUserId)
+  }
+
   // Find an existing contact for this account by phone. The shared
   // helper pre-filters in SQL by the last-8-digit suffix (so we don't
   // pull every contact on every inbound message) then applies the
@@ -1231,12 +1190,30 @@ async function findOrCreateContact(
   )
 
   if (existingContact) {
-    // Update name if it changed
-    if (name && name !== existingContact.name) {
-      await supabaseAdmin()
+    // Update name if it changed; remember the BSUID so later
+    // username-only messages from this customer find the same contact.
+    const patch: Record<string, unknown> = {}
+    if (name && name !== existingContact.name) patch.name = name
+    if (
+      whatsappUserId &&
+      (existingContact as { whatsapp_user_id?: string | null }).whatsapp_user_id !==
+        whatsappUserId
+    ) {
+      patch.whatsapp_user_id = whatsappUserId
+    }
+    if (Object.keys(patch).length > 0) {
+      const { error } = await supabaseAdmin()
         .from('contacts')
-        .update({ name, updated_at: new Date().toISOString() })
+        .update({ ...patch, updated_at: new Date().toISOString() })
         .eq('id', existingContact.id)
+      if (error && patch.whatsapp_user_id && patch.name) {
+        // whatsapp_user_id column missing (migration 118 pending) —
+        // still keep the name current.
+        await supabaseAdmin()
+          .from('contacts')
+          .update({ name, updated_at: new Date().toISOString() })
+          .eq('id', existingContact.id)
+      }
     }
     return { contact: existingContact, wasCreated: false }
   }
@@ -1270,6 +1247,60 @@ async function findOrCreateContact(
   }
 
   return { contact: newContact, wasCreated: true }
+}
+
+/**
+ * Customer with no phone in the webhook (WhatsApp username adopters):
+ * identify them by business-scoped user ID within this tenant only.
+ */
+async function findOrCreateContactByUserId(
+  accountId: string,
+  configOwnerUserId: string,
+  name: string,
+  whatsappUserId: string | null,
+): Promise<ContactOutcome | null> {
+  if (!whatsappUserId) {
+    console.warn('[webhook] inbound message has neither phone nor BSUID; skipped')
+    return null
+  }
+  const lookup = async () => {
+    const { data, error } = await supabaseAdmin()
+      .from('contacts')
+      .select('*')
+      .eq('account_id', accountId)
+      .eq('whatsapp_user_id', whatsappUserId)
+      .limit(1)
+    if (error) {
+      console.error('[webhook] BSUID contact lookup failed:', error.message)
+      return null
+    }
+    return (data ?? [])[0] ?? null
+  }
+  const existing = await lookup()
+  if (existing) return { contact: existing, wasCreated: false }
+
+  const { data: created, error } = await supabaseAdmin()
+    .from('contacts')
+    .insert({
+      account_id: accountId,
+      user_id: configOwnerUserId,
+      phone: null,
+      channel: 'whatsapp',
+      channel_user_id: whatsappUserId,
+      whatsapp_user_id: whatsappUserId,
+      name: name || 'WhatsApp user',
+    })
+    .select()
+    .single()
+  if (error) {
+    if (isUniqueViolation(error)) {
+      const raced = await lookup()
+      if (raced) return { contact: raced, wasCreated: false }
+    }
+    console.error('[webhook] BSUID contact create failed:', error.message)
+    return null
+  }
+  return { contact: created, wasCreated: true }
 }
 
 async function findOrCreateConversation(

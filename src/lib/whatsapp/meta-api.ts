@@ -10,6 +10,16 @@
  */
 
 import { createSemaphore } from '@/lib/concurrency'
+import { applySendRouting } from '@/lib/whatsapp/send-routing'
+
+/**
+ * Every outbound-send args type accepts this. `undefined` (the usual
+ * case) resolves the Messaging account from the number's saved
+ * configuration; see send-routing.ts.
+ */
+export interface MessagingAccountRouting {
+  messagingAccountId?: string | null
+}
 
 const META_API_VERSION = 'v21.0'
 const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
@@ -147,13 +157,15 @@ export async function getWhatsAppBusinessProfile(
 // required:
 //
 //   POST /{phone_number_id}/register
-//     Subscribes the number for THIS app's webhook. Requires a
-//     6-digit 2FA PIN the user previously set in Meta WhatsApp
-//     Manager → Two-step verification. Without /register, inbound
-//     events are routed to whichever app last claimed the number
-//     (often the one that did Embedded Signup) — so a second user
-//     adding a second number under the same WABA silently loses
-//     every inbound message.
+//     Registers the number for Cloud API use. Meta still requires a
+//     6-digit `pin` parameter. For legacy numbers it must be the
+//     existing two-step verification PIN; for numbers whose Cloud API
+//     PIN Meta has deprecated (no "Two-step verification" tab in
+//     WhatsApp Manager) the value is not validated. See
+//     registration-flow.ts for how the PIN is chosen and rate-limited.
+//     Registration does not by itself route inbound messages: webhook
+//     delivery follows the app's subscription on the Messaging account
+//     (below) and any webhook overrides.
 //
 //   POST /{waba_id}/subscribed_apps
 //     Subscribes the WABA itself to this app. Required exactly
@@ -167,10 +179,9 @@ export interface RegisterPhoneNumberArgs {
   phoneNumberId: string
   accessToken: string
   /**
-   * 6-digit PIN the user set in Meta WhatsApp Manager →
-   * Two-step verification. If 2FA is not enabled on the number,
-   * Meta rejects /register with a clear error and the user is
-   * pointed at the right setting in the UI.
+   * 6-digit `pin` parameter. The existing two-step verification PIN for
+   * legacy numbers; any well-formed value for deprecated-PIN numbers.
+   * Never logged.
    */
   pin: string
 }
@@ -225,7 +236,13 @@ export async function registerPhoneNumber(
   if (/already.*registered/i.test(message)) {
     return { success: true, alreadyRegistered: true }
   }
-  throw new Error(message)
+  // Keep Meta's numeric code (133005 wrong PIN, 133016 rate limited…)
+  // so the caller can react without parsing prose. The PIN is never part
+  // of the message.
+  throw new MetaApiError(message, {
+    code: typeof data.error?.code === 'number' ? data.error.code : undefined,
+    httpStatus: response.status,
+  })
 }
 
 export interface SubscribeWabaToAppArgs {
@@ -369,10 +386,85 @@ export async function getSubscribedApps(
 }
 
 // ============================================================
+// Diagnostics (read-only)
+// ============================================================
+
+export interface WebhookConfiguration {
+  /** Phone-number-level override, if any. */
+  phone_number?: string
+  /** Messaging-account (WABA) level override, if any. */
+  whatsapp_business_account?: string
+  /** The app's default callback URL. */
+  application?: string
+}
+
+/**
+ * Which callback URL Meta will use for this number's webhooks. Lookup
+ * order is phone-number override → Messaging-account override → app
+ * callback. Read-only; Vachat never changes overrides automatically.
+ */
+export async function getPhoneWebhookConfiguration(args: {
+  phoneNumberId: string
+  accessToken: string
+}): Promise<WebhookConfiguration | null> {
+  const response = await fetch(
+    `${META_API_BASE}/${args.phoneNumberId}?fields=webhook_configuration`,
+    { headers: { Authorization: `Bearer ${args.accessToken}` } },
+  )
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as {
+    webhook_configuration?: WebhookConfiguration
+  }
+  return data.webhook_configuration ?? null
+}
+
+/**
+ * Permissions granted to the token (`whatsapp_business_messaging`,
+ * `whatsapp_business_management`, …). Returns null when Meta does not
+ * support the call for this token type.
+ */
+export async function getTokenPermissions(args: {
+  accessToken: string
+}): Promise<{ permission: string; status: string }[] | null> {
+  const response = await fetch(`${META_API_BASE}/me/permissions`, {
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) {
+    if (response.status === 400 || response.status === 403) return null
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as {
+    data?: { permission: string; status: string }[]
+  }
+  return data.data ?? null
+}
+
+/**
+ * Whether a Messaging account has a payment method. Meta documents
+ * `primary_funding_id` as absent when none is attached.
+ */
+export async function getMessagingAccountFunding(args: {
+  messagingAccountId: string
+  accessToken: string
+}): Promise<{ hasPaymentMethod: boolean }> {
+  const response = await fetch(
+    `${META_API_BASE}/${args.messagingAccountId}?fields=primary_funding_id`,
+    { headers: { Authorization: `Bearer ${args.accessToken}` } },
+  )
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as { primary_funding_id?: string }
+  return { hasPaymentMethod: Boolean(data.primary_funding_id) }
+}
+
+// ============================================================
 // Sending
 // ============================================================
 
-export interface SendTextMessageArgs {
+export interface SendTextMessageArgs extends MessagingAccountRouting {
   phoneNumberId: string
   accessToken: string
   to: string
@@ -407,7 +499,9 @@ export async function sendTextMessage(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      await applySendRouting(phoneNumberId, body, args.messagingAccountId),
+    ),
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -461,7 +555,7 @@ export async function sendTypingIndicator(
 
 export type MediaKind = 'image' | 'video' | 'document' | 'audio'
 
-export interface SendMediaMessageArgs {
+export interface SendMediaMessageArgs extends MessagingAccountRouting {
   phoneNumberId: string
   accessToken: string
   to: string
@@ -531,7 +625,9 @@ export async function sendMediaMessage(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      await applySendRouting(phoneNumberId, body, args.messagingAccountId),
+    ),
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -546,7 +642,7 @@ import {
   type SendTimeParams,
 } from './template-send-builder'
 
-export interface SendTemplateMessageArgs {
+export interface SendTemplateMessageArgs extends MessagingAccountRouting {
   phoneNumberId: string
   accessToken: string
   to: string
@@ -649,7 +745,9 @@ export async function sendTemplateMessage(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      await applySendRouting(phoneNumberId, body, args.messagingAccountId),
+    ),
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -878,7 +976,7 @@ export async function deleteMessageTemplate(
 // Reactions
 // ============================================================
 
-export interface SendReactionMessageArgs {
+export interface SendReactionMessageArgs extends MessagingAccountRouting {
   phoneNumberId: string
   accessToken: string
   to: string
@@ -903,13 +1001,19 @@ export async function sendReactionMessage(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to,
-      type: 'reaction',
-      reaction: { message_id: targetMessageId, emoji },
-    }),
+    body: JSON.stringify(
+      await applySendRouting(
+        phoneNumberId,
+        {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to,
+          type: 'reaction',
+          reaction: { message_id: targetMessageId, emoji },
+        },
+        args.messagingAccountId,
+      ),
+    ),
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -954,7 +1058,7 @@ export interface InteractiveButton {
   title: string
 }
 
-export interface SendInteractiveButtonsArgs {
+export interface SendInteractiveButtonsArgs extends MessagingAccountRouting {
   phoneNumberId: string
   accessToken: string
   to: string
@@ -1039,7 +1143,9 @@ export async function sendInteractiveButtons(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      await applySendRouting(phoneNumberId, body, args.messagingAccountId),
+    ),
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -1048,7 +1154,7 @@ export async function sendInteractiveButtons(
   return { messageId: data.messages[0].id }
 }
 
-export interface SendInteractiveCtaUrlArgs {
+export interface SendInteractiveCtaUrlArgs extends MessagingAccountRouting {
   phoneNumberId: string
   accessToken: string
   to: string
@@ -1134,7 +1240,9 @@ export async function sendInteractiveCtaUrl(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      await applySendRouting(phoneNumberId, body, args.messagingAccountId),
+    ),
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -1158,7 +1266,7 @@ export interface InteractiveListSection {
   rows: InteractiveListRow[]
 }
 
-export interface SendInteractiveListArgs {
+export interface SendInteractiveListArgs extends MessagingAccountRouting {
   phoneNumberId: string
   accessToken: string
   to: string
@@ -1266,7 +1374,9 @@ export async function sendInteractiveList(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      await applySendRouting(phoneNumberId, body, args.messagingAccountId),
+    ),
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -1621,6 +1731,7 @@ async function postWhatsAppMessage(
   phoneNumberId: string,
   accessToken: string,
   body: Record<string, unknown>,
+  messagingAccountId?: string | null,
 ): Promise<MetaSendResult> {
   const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
     method: 'POST',
@@ -1628,7 +1739,9 @@ async function postWhatsAppMessage(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      await applySendRouting(phoneNumberId, body, messagingAccountId),
+    ),
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)

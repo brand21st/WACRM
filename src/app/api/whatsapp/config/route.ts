@@ -9,6 +9,19 @@ import {
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { invalidateWebhookAppSecretsCache } from '@/lib/whatsapp/webhook-app-secrets'
 import { isUniqueViolation } from '@/lib/contacts/dedupe'
+import {
+  classifyRegistrationError,
+  isPinMode,
+  planRegistration,
+  recentAttempts,
+  REGISTRATION_WINDOW_MS,
+  type CloudApiPinMode,
+} from '@/lib/whatsapp/registration-flow'
+import {
+  isMissingSchemaError,
+  syncMessagingAccountSelection,
+  upsertMessagingAccountLink,
+} from '@/lib/whatsapp/messaging-accounts'
 
 /**
  * Resolve the caller's account_id from their profile. Inlined here
@@ -196,6 +209,14 @@ export async function POST(request: Request) {
       access_token,
       verify_token,
       pin,
+      // 'legacy_pin' | 'pin_deprecated' — what the admin sees in
+      // WhatsApp Manager (Two-step verification tab shown or not).
+      // Meta offers no API field for this, so we never infer it.
+      pin_mode,
+      // Re-register a number that is already registered.
+      force_register,
+      // Save credentials without calling /register (Meta test numbers).
+      skip_registration,
       meta_app_id,
       meta_app_secret,
     } = body
@@ -214,6 +235,12 @@ export async function POST(request: Request) {
           { status: 400 }
         )
       }
+    }
+    if (pin_mode != null && pin_mode !== '' && !isPinMode(pin_mode)) {
+      return NextResponse.json(
+        { error: 'pin_mode must be legacy_pin or pin_deprecated.' },
+        { status: 400 },
+      )
     }
 
     const trimmedMetaAppId =
@@ -311,7 +338,7 @@ export async function POST(request: Request) {
     // /register when the user didn't provide a PIN this time around.
     const { data: existing } = await supabase
       .from('whatsapp_config')
-      .select('id, registered_at, phone_number_id, meta_app_id, meta_app_secret')
+      .select('*')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -329,54 +356,75 @@ export async function POST(request: Request) {
       )
     }
 
-    const sameNumber =
-      existing?.phone_number_id === phone_number_id &&
-      existing?.registered_at != null
+    // Step 1: register the number with Cloud API — only when it is
+    // actually needed (new/changed number, never registered, or the
+    // admin explicitly asked). An already-registered number is left
+    // untouched. PIN handling depends on what the admin reports seeing
+    // in WhatsApp Manager; see registration-flow.ts. No automatic
+    // retries: Meta allows 10 /register calls per 72h.
+    const now = new Date()
+    const plan = planRegistration(
+      existing ?? null,
+      {
+        phoneNumberId: phone_number_id,
+        pinMode: isPinMode(pin_mode) ? (pin_mode as CloudApiPinMode) : null,
+        pin: typeof pin === 'string' ? pin : null,
+        forceRegister: force_register === true,
+        skipRegistration: skip_registration === true,
+      },
+      now,
+    )
+    if (plan.action === 'reject') {
+      return NextResponse.json(
+        { error: plan.message, code: plan.code },
+        { status: plan.status },
+      )
+    }
 
-    // Step 1: register the phone number for inbound webhooks.
-    //
-    // Attempted on first save AND whenever the user supplies a fresh
-    // PIN (e.g. they rotated the 2FA PIN in Meta Manager). Skipped
-    // when the same number is already registered and no PIN was
-    // supplied — re-registering an already-active number with a
-    // stale PIN would actually fail and undo the active subscription.
-    let registeredAt: string | null = existing?.registered_at ?? null
+    const sameNumber = existing?.phone_number_id === phone_number_id
+    let registeredAt: string | null =
+      sameNumber ? (existing?.registered_at ?? null) : null
     let registrationError: string | null = null
-    // True when registration was deliberately skipped because no PIN
-    // was supplied (see below). Distinct from registrationError — this
-    // is not a failure, just an incomplete-but-valid save.
-    let registrationSkipped = false
+    let registrationErrorCode: number | null = null
+    let registrationBlockedUntil: string | null =
+      sameNumber ? (existing?.registration_blocked_until ?? null) : null
+    let attempts: string[] = sameNumber
+      ? recentAttempts(existing?.registration_attempts, now)
+      : []
+    // True when registration was deliberately not attempted. Distinct
+    // from registrationError — an incomplete-but-valid save.
+    const registrationSkipped =
+      plan.action === 'skip' && plan.reason !== 'already_registered'
+    const registrationSkipReason =
+      plan.action === 'skip' ? plan.reason : null
 
-    const needsRegistration = !sameNumber || (typeof pin === 'string' && pin.length > 0)
-    if (needsRegistration) {
-      if (!pin) {
-        // No PIN provided. Meta TEST numbers (Developer Console) are
-        // pre-registered by Meta and expose no two-step verification
-        // PIN to set, so requiring one made them impossible to connect
-        // (issue #242). The /register + PIN step only matters for
-        // production numbers under a shared WABA (issue #136), so treat
-        // it as best-effort: skip it, save the (already Meta-verified)
-        // credentials as connected, and leave registered_at null. The
-        // UI surfaces a separate "Not registered" banner with a path to
-        // add a PIN later for users who do need inbound webhook routing.
-        registrationSkipped = true
-      } else {
-        try {
-          await registerPhoneNumber({
-            phoneNumberId: phone_number_id,
-            accessToken: access_token,
-            pin,
-          })
-          registeredAt = new Date().toISOString()
-        } catch (err) {
-          registrationError =
-            err instanceof Error ? err.message : 'Unknown Meta API error'
-          console.error('Phone number /register failed:', registrationError)
-          // We deliberately fall through and still save the row so the
-          // user can retry without re-entering everything. The UI
-          // surfaces `last_registration_error` so they see WHY it's
-          // not actually live yet.
+    if (plan.action === 'register') {
+      attempts = [...attempts, now.toISOString()]
+      try {
+        await registerPhoneNumber({
+          phoneNumberId: phone_number_id,
+          accessToken: access_token,
+          pin: plan.pin,
+        })
+        registeredAt = new Date().toISOString()
+        registrationBlockedUntil = null
+      } catch (err) {
+        const classified = classifyRegistrationError(err, plan.pinMode)
+        registrationError = classified.message
+        registrationErrorCode = classified.code
+        if (classified.rateLimited) {
+          registrationBlockedUntil = new Date(
+            now.getTime() + REGISTRATION_WINDOW_MS,
+          ).toISOString()
         }
+        // Log the code only — never the PIN, token or request body.
+        console.error(
+          '[whatsapp/config] /register failed:',
+          classified.code ?? 'no-code',
+          plan.pinMode,
+        )
+        // Fall through and still save the row so the admin can retry
+        // without re-entering everything.
       }
     }
 
@@ -418,12 +466,27 @@ export async function POST(request: Request) {
       last_registration_error: registrationError,
       updated_at: new Date().toISOString(),
     }
+    // Migration 118 columns. Written separately so a deploy that runs
+    // ahead of the migration still saves credentials.
+    const accountModelFields = {
+      cloud_api_pin_mode: plan.pinMode,
+      registration_attempts: attempts,
+      registration_blocked_until: registrationBlockedUntil,
+      last_registration_error_code: registrationErrorCode,
+    }
 
+    let savedConfigId: string | null = existing?.id ?? null
     if (existing) {
-      const { error: updateError } = await supabase
+      let { error: updateError } = await supabase
         .from('whatsapp_config')
-        .update(baseRow)
+        .update({ ...baseRow, ...accountModelFields })
         .eq('account_id', accountId)
+      if (updateError && isMissingSchemaError(updateError)) {
+        ;({ error: updateError } = await supabase
+          .from('whatsapp_config')
+          .update(baseRow)
+          .eq('account_id', accountId))
+      }
 
       if (updateError) {
         console.error('Error updating whatsapp_config:', updateError)
@@ -438,13 +501,20 @@ export async function POST(request: Request) {
       // (NOT NULL post-017, UNIQUE so duplicates trip the constraint
       // up-front), `user_id` is the audit column identifying which
       // member of the account saved the config.
-      const { error: insertError } = await supabase
+      const insertRow = { account_id: accountId, user_id: user.id, ...baseRow }
+      let { data: inserted, error: insertError } = await supabase
         .from('whatsapp_config')
-        .insert({
-          account_id: accountId,
-          user_id: user.id,
-          ...baseRow,
-        })
+        .insert({ ...insertRow, ...accountModelFields })
+        .select('id')
+        .maybeSingle()
+      if (insertError && isMissingSchemaError(insertError)) {
+        ;({ data: inserted, error: insertError } = await supabase
+          .from('whatsapp_config')
+          .insert(insertRow)
+          .select('id')
+          .maybeSingle())
+      }
+      savedConfigId = (inserted as { id?: string } | null)?.id ?? null
 
       if (insertError) {
         if (isUniqueViolation(insertError)) {
@@ -465,6 +535,33 @@ export async function POST(request: Request) {
       invalidateWebhookAppSecretsCache()
     }
 
+    // The WABA ID in the form is this number's default Messaging
+    // account (Meta: existing WABA IDs denote Messaging account IDs).
+    // Link it, then re-derive which messaging_account_id sends carry.
+    if (savedConfigId && typeof waba_id === 'string' && waba_id.trim()) {
+      try {
+        await upsertMessagingAccountLink(supabase, {
+          accountId,
+          whatsappConfigId: savedConfigId,
+          messagingAccountId: waba_id.trim(),
+          source: 'manual',
+          makeDefault: true,
+          subscribedAppsAt: subscribedAppsAt ?? undefined,
+        })
+        await syncMessagingAccountSelection(supabase, {
+          whatsappConfigId: savedConfigId,
+          phoneNumberId: phone_number_id,
+        })
+      } catch (err) {
+        if (!isMissingSchemaError(err)) {
+          console.warn(
+            '[whatsapp/config] Messaging account link failed (non-fatal):',
+            err instanceof Error ? err.message : err,
+          )
+        }
+      }
+    }
+
     if (registrationError) {
       // Save succeeded but the number isn't actually live. Return
       // 200 with a structured error so the UI can show the specific
@@ -474,6 +571,7 @@ export async function POST(request: Request) {
         saved: true,
         registered: false,
         registration_error: registrationError,
+        registration_error_code: registrationErrorCode,
         phone_info: phoneInfo,
       })
     }
@@ -504,6 +602,8 @@ export async function POST(request: Request) {
       // Meta test number). The UI shows the "Not registered" banner
       // rather than claiming the number is fully live.
       registration_skipped: registrationSkipped,
+      // 'admin_skipped' | 'mode_unknown' | 'already_registered' | null
+      registration_skip_reason: registrationSkipReason,
       phone_info: phoneInfo,
     })
   } catch (error) {

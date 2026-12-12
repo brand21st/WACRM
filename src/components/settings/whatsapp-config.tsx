@@ -26,6 +26,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
 import { SettingsPanelHead } from './settings-panel-head';
 import { WhatsAppEmbeddedSignup } from './whatsapp-embedded-signup';
+import { WhatsAppMessagingAccounts } from './whatsapp-messaging-accounts';
 import {
   Accordion,
   AccordionItem,
@@ -79,6 +80,12 @@ export function WhatsAppConfig() {
   const [metaAppSecret, setMetaAppSecret] = useState('');
   const [metaSecretEdited, setMetaSecretEdited] = useState(false);
   const [pin, setPin] = useState('');
+  // How Cloud API registration should handle the PIN. Meta exposes no
+  // API signal for PIN deprecation, so the admin tells us what WhatsApp
+  // Manager shows: '' = not answered yet.
+  type PinChoice = '' | 'pin_deprecated' | 'legacy_pin' | 'skip';
+  const [pinChoice, setPinChoice] = useState<PinChoice>('');
+  const [forceRegister, setForceRegister] = useState(false);
   const [tokenEdited, setTokenEdited] = useState(false);
 
   // Inbound-media mirror (issue #466). Unlike everything else on this
@@ -105,6 +112,7 @@ export function WhatsAppConfig() {
     live: boolean;
     checks: Record<string, boolean | null>;
     errors?: string[];
+    diagnostics?: { id: string; severity: 'error' | 'warning' | 'info'; message: string }[];
     last_registration_error?: string | null;
     registered_at?: string | null;
     subscribed_apps_at?: string | null;
@@ -146,6 +154,12 @@ export function WhatsAppConfig() {
         setMetaAppSecret(data.meta_app_secret ? MASKED_TOKEN : '');
         setMetaSecretEdited(false);
         setPin('');
+        setPinChoice(
+          data.cloud_api_pin_mode === 'legacy_pin' || data.cloud_api_pin_mode === 'pin_deprecated'
+            ? data.cloud_api_pin_mode
+            : '',
+        );
+        setForceRegister(false);
         setTokenEdited(false);
         // Undefined on a row read before migration 039 — treat that as
         // on, matching the webhook's own default.
@@ -162,6 +176,8 @@ export function WhatsAppConfig() {
         setMetaAppSecret('');
         setMetaSecretEdited(false);
         setPin('');
+        setPinChoice('');
+        setForceRegister(false);
         setTokenEdited(false);
         setMirrorMedia(true);
         setCallingEnabled(false);
@@ -263,10 +279,17 @@ export function WhatsAppConfig() {
         phone_number_id: phoneNumberId.trim(),
         waba_id: wabaId.trim() || null,
         verify_token: verifyToken.trim() || null,
-        // Optional — only sent when the user filled it in. The server
-        // requires it on first save or when changing numbers; for a
-        // simple token rotation, leaving it blank skips re-register.
-        pin: pin.trim() || null,
+        // Registration: the admin's answer about the Two-step
+        // verification tab decides how the server calls /register. The
+        // PIN is only ever sent for numbers that still use one. Leaving
+        // everything as-is on a registered number skips /register.
+        pin: pinChoice === 'legacy_pin' ? pin.trim() || null : null,
+        pin_mode:
+          pinChoice === 'legacy_pin' || pinChoice === 'pin_deprecated'
+            ? pinChoice
+            : null,
+        skip_registration: pinChoice === 'skip',
+        force_register: forceRegister,
         meta_app_id: metaAppId.trim() || null,
       };
 
@@ -295,7 +318,9 @@ export function WhatsAppConfig() {
       const data = await res.json();
 
       if (!res.ok) {
-        toast.error(data.error || 'Failed to save configuration');
+        toast.error(data.error || 'Failed to save configuration', {
+          duration: data.code ? 12000 : undefined,
+        });
         setSaving(false);
         return;
       }
@@ -312,12 +337,14 @@ export function WhatsAppConfig() {
           { duration: 12000 },
         );
       } else if (data.registration_skipped) {
-        // Credentials saved + verified, but /register was skipped
-        // because no PIN was supplied (e.g. a Meta test number).
-        // Don't claim the number is "Live" — point at the
-        // Registration status banner instead.
+        // Credentials saved + verified, but /register was not called:
+        // either the admin chose to skip it (e.g. a Meta test number)
+        // or hasn't told us whether the Two-step verification tab is
+        // shown. Don't claim the number is "Live".
         toast.success(
-          'Credentials saved and verified. Inbound registration was skipped (no PIN) — see Registration status below.',
+          data.registration_skip_reason === 'mode_unknown'
+            ? t('savedChooseRegistration')
+            : t('savedRegistrationSkipped'),
           { duration: 10000 },
         );
         setPin('');
@@ -331,6 +358,7 @@ export function WhatsAppConfig() {
         // re-register (which would void the active subscription if
         // the PIN became stale).
         setPin('');
+        setForceRegister(false);
       }
 
       if (accountId) await fetchConfig(accountId);
@@ -593,6 +621,36 @@ export function WhatsAppConfig() {
               )}
             </AlertDescription>
 
+            {/* "Connected in Meta" (above) is not proof that Vachat
+                receives and delivers. These come from webhooks Vachat
+                actually processed for this number. */}
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {(
+                [
+                  ['inbound', config.inbound_verified_at],
+                  ['outbound', config.outbound_verified_at],
+                ] as const
+              ).map(([kind, at]) => (
+                <span key={kind} className="flex items-center gap-1.5">
+                  {at ? (
+                    <CheckCircle2 className="size-3 text-emerald-400" />
+                  ) : (
+                    <span className="size-3 rounded-full border border-border" />
+                  )}
+                  <span className={at ? 'text-emerald-200' : 'text-muted-foreground'}>
+                    {at
+                      ? t(kind === 'inbound' ? 'inboundVerified' : 'outboundVerified', {
+                          date: new Date(at).toLocaleString(),
+                        })
+                      : t(kind === 'inbound' ? 'inboundUnverified' : 'outboundUnverified')}
+                  </span>
+                </span>
+              ))}
+            </div>
+            {config.messaging_account_ambiguous && (
+              <p className="mt-2 text-xs text-red-300">{t('ambiguousBanner')}</p>
+            )}
+
             {registrationProbe && (
               <div className="mt-3 rounded border border-border bg-card/60 px-3 py-2 space-y-1.5 text-[11px]">
                 <p className="font-medium text-foreground">
@@ -615,7 +673,24 @@ export function WhatsAppConfig() {
                     </li>
                   ))}
                 </ul>
-                {(registrationProbe.errors ?? []).length > 0 && (
+                {registrationProbe.diagnostics && registrationProbe.diagnostics.length > 0 ? (
+                  <ul className="pt-1 space-y-0.5">
+                    {registrationProbe.diagnostics.map((d) => (
+                      <li
+                        key={d.id}
+                        className={
+                          d.severity === 'error'
+                            ? 'text-red-300'
+                            : d.severity === 'warning'
+                              ? 'text-amber-300'
+                              : 'text-muted-foreground'
+                        }
+                      >
+                        {d.message}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (registrationProbe.errors ?? []).length > 0 && (
                   <ul className="pt-1 space-y-0.5 text-red-300">
                     {registrationProbe.errors?.map((e, i) => (
                       <li key={i}>• {e}</li>
@@ -739,26 +814,71 @@ export function WhatsAppConfig() {
               </p>
             </div>
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">
-                {t('twoStepPin')}
-                <span className="ml-1 text-muted-foreground">{t('optional')}</span>
-              </Label>
-              <Input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder={t('pinPlaceholder')}
-                value={pin}
-                onChange={(e) =>
-                  setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
-                }
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
-              />
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-muted-foreground">
+                {t('registrationTitle')}
+              </legend>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                <span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />
+                {t('registrationIntro')}
               </p>
-            </div>
+              {(
+                [
+                  ['pin_deprecated', t('optionTabHidden'), t('optionTabHiddenHint')],
+                  ['legacy_pin', t('optionTabShown'), t('optionTabShownHint')],
+                  ['skip', t('optionSkip'), t('optionSkipHint')],
+                ] as const
+              ).map(([value, label, hint]) => (
+                <label
+                  key={value}
+                  className="flex cursor-pointer items-start gap-2 rounded border border-border px-3 py-2"
+                >
+                  <input
+                    type="radio"
+                    name="cloud-api-pin-mode"
+                    className="mt-1"
+                    checked={pinChoice === value}
+                    onChange={() => setPinChoice(value)}
+                  />
+                  <span>
+                    <span className="block text-sm text-foreground">{label}</span>
+                    <span className="block text-xs text-muted-foreground">{hint}</span>
+                  </span>
+                </label>
+              ))}
+              {pinChoice === 'legacy_pin' && (
+                <div className="space-y-1 pl-6">
+                  <Label className="text-muted-foreground">{t('twoStepPin')}</Label>
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder={t('pinPlaceholder')}
+                    value={pin}
+                    onChange={(e) =>
+                      setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
+                  />
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {t('pinHint')}
+                  </p>
+                </div>
+              )}
+              {isRegistered && pinChoice !== 'skip' && pinChoice !== '' && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={forceRegister}
+                    onChange={(e) => setForceRegister(e.target.checked)}
+                  />
+                  {t('forceRegister')}
+                </label>
+              )}
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {t('phoneAppTwoStepNote')}
+              </p>
+            </fieldset>
           </CardContent>
         </Card>
 
@@ -791,6 +911,15 @@ export function WhatsAppConfig() {
             </div>
           </CardContent>
         </Card>
+
+        {config && (
+          <WhatsAppMessagingAccounts
+            canEdit={canEditSettings}
+            onChanged={() => {
+              if (accountId) void fetchConfig(accountId);
+            }}
+          />
+        )}
 
         {/* Attachment retention. Only meaningful once a number is
             connected, since it governs what the webhook does with

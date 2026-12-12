@@ -454,6 +454,23 @@ export interface WhatsAppConfig {
   calling_status?: 'enabled' | 'disabled';
   /** Last error from enabling/disabling calling; cleared on success. */
   last_calling_error?: string | null;
+  /**
+   * Account model (migration 118). waba_id is the default Messaging
+   * account; these are derived from whatsapp_messaging_accounts.
+   */
+  send_messaging_account_id?: string | null;
+  messaging_account_ambiguous?: boolean;
+  /** Reserved for Meta's future WhatsApp account (WAAC) ID. */
+  whatsapp_account_id?: string | null;
+  /** How /register is called: see registration-flow.ts. */
+  cloud_api_pin_mode?: 'unknown' | 'legacy_pin' | 'pin_deprecated';
+  registration_blocked_until?: string | null;
+  last_registration_error_code?: number | null;
+  last_webhook_at?: string | null;
+  /** First inbound message webhook Vachat processed for this number. */
+  inbound_verified_at?: string | null;
+  /** First delivered/read receipt Vachat processed for this number. */
+  outbound_verified_at?: string | null;
 }
 
 export type CallStatus =

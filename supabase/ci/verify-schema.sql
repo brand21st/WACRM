@@ -23,6 +23,9 @@ BEGIN
   IF to_regclass('public.meta_page_connections') IS NULL THEN
     RAISE EXCEPTION 'public.meta_page_connections is missing — migration 107 did not apply';
   END IF;
+  IF to_regclass('public.whatsapp_messaging_accounts') IS NULL THEN
+    RAISE EXCEPTION 'public.whatsapp_messaging_accounts is missing — migration 118 did not apply';
+  END IF;
 
   -- Supabase provides the storage schema; migrations 016/020/023 write
   -- to it. If it is absent the bucket migrations silently accomplish
