@@ -66,6 +66,8 @@ export interface SendListNodeConfig {
       next_node_key: string;
     }>;
   }>;
+  /** Append each chosen row id to this var (comma-separated). Used for multi-challenge signup. */
+  append_var?: string;
 }
 
 /**
@@ -166,6 +168,17 @@ export interface ConditionNodeConfig {
   false_next: string;
 }
 
+export interface HttpFetchNodeConfig {
+  mode: "request" | "talent_registration";
+  next_node_key: string;
+  save_as?: string;
+  method?: "GET" | "POST";
+  url?: string;
+  body_template?: string;
+  /** Program code sent to Engage OS when mode is talent_registration. */
+  campaign_code?: string;
+}
+
 export interface SetTagNodeConfig {
   mode: "add" | "remove";
   /** Tag UUID. The builder picks from the user's existing tags. */
@@ -193,6 +206,7 @@ export type FlowNodeConfig =
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "condition"; config: ConditionNodeConfig }
   | { node_type: "set_tag"; config: SetTagNodeConfig }
+  | { node_type: "http_fetch"; config: HttpFetchNodeConfig }
   | { node_type: "handoff"; config: HandoffNodeConfig }
   | { node_type: "end"; config: EndNodeConfig };
 

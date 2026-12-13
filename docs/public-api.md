@@ -307,6 +307,14 @@ things happen in your account. **Migration required:** apply
 | `message.received`       | An inbound message arrives from a contact         |
 | `message.status_updated` | A message you sent changed delivery status        |
 | `conversation.created`   | A new conversation is opened for a contact        |
+| `flow.submitted`         | A Flow submission was stored for durable delivery |
+| `message.queued`         | An outbound message was accepted into the queue   |
+| `message.sent`           | Meta accepted an outbound message                 |
+| `message.delivered`      | An outbound message was delivered                 |
+| `message.read`           | An outbound message was read                      |
+| `message.failed`         | An outbound message failed                        |
+| `sequence.completed`     | A message sequence finished successfully          |
+| `sequence.failed`        | A message sequence failed permanently             |
 
 ### Managing endpoints
 
@@ -386,6 +394,26 @@ reconcile with the read endpoints when it matters.
 resolve to a public address — requests to `localhost`, private/RFC1918
 ranges, link-local (incl. cloud metadata `169.254.169.254`), and similar
 internal targets are refused at delivery time.
+
+### Durable integration events
+
+`flow.submitted`, `message.queued`, `message.sent`, `message.delivered`,
+`message.read`, `message.failed`, `sequence.completed`, and
+`sequence.failed` are written to `integration_outbox` before a worker
+delivers them. Apply `supabase/migrations/120_integration_outbox.sql`.
+
+Their body keeps the signature scheme above and adds `schema_version`
+and `integration_id`. `id` is the outbox row and stays the same across
+retries, so dedupe on it. Failed deliveries use exponential backoff
+with jitter. When the attempt limit is reached the row becomes `dead`.
+
+`POST /api/v1/webhooks/outbox/{id}/replay` (`webhooks:manage`) re-queues
+a `dead` or `retry_scheduled` row for the authenticated account. A
+foreign id returns 404. The response does not include secrets.
+
+`message.received`, `message.status_updated`, and `conversation.created`
+stay on the single-attempt path above so existing PostBus and partner
+subscriptions keep their current delivery behavior.
 
 ## Roadmap
 

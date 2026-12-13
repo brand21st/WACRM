@@ -2,7 +2,7 @@
  * Shared integration connection shape returned by every
  * `/api/<integration>/config` GET. Tokens never appear here.
  */
-export type IntegrationId = 'google-sheets' | 'postbus'
+export type IntegrationId = 'google-sheets' | 'postbus' | 'engage-os'
 
 export type IntegrationStatus =
   | 'not_connected'

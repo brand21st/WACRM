@@ -14,6 +14,7 @@ import type {
   AiBehaviorOptimizationJob,
   ConversationAnalyzeJob,
   KnowledgeScrapeJob,
+  IntegrationWebhookDeliverJob,
   WhatsAppHistoryImportJob,
 } from '@/lib/queue/jobs';
 import {
@@ -37,6 +38,7 @@ type QueueMap = {
   aiSalesPatternEffectiveness: Queue;
   aiBehaviorOptimization: Queue;
   whatsappHistoryImport: Queue;
+  integrationWebhookDeliver: Queue;
 };
 
 let queues: QueueMap | null = null;
@@ -79,6 +81,10 @@ function getQueues(): QueueMap | null {
     ),
     aiBehaviorOptimization: new Queue(QUEUE_NAMES.aiBehaviorOptimization, opts),
     whatsappHistoryImport: new Queue(QUEUE_NAMES.whatsappHistoryImport, opts),
+    integrationWebhookDeliver: new Queue(
+      QUEUE_NAMES.integrationWebhookDeliver,
+      opts
+    ),
   };
   return queues;
 }
@@ -359,6 +365,38 @@ export async function enqueueAiBehaviorOptimization(
   } catch (err) {
     if (isDuplicateJobError(err)) return true;
     console.error('[queue] enqueue behavior optimization failed:', err);
+    return false;
+  }
+}
+
+/**
+ * Queue one outbox delivery. Attempts stay at 1 because Postgres owns
+ * retry, backoff, and the dead letter. A duplicate job id is success.
+ * Returns false when Redis is unavailable; the row remains durable.
+ */
+export async function enqueueIntegrationOutboxJob(
+  outboxId: string,
+  suffix: string,
+  delayMs = 0
+): Promise<boolean> {
+  const queue = getQueues()?.integrationWebhookDeliver;
+  if (!queue) return false;
+  const data: IntegrationWebhookDeliverJob = { outboxId };
+  try {
+    await queue.add(QUEUE_NAMES.integrationWebhookDeliver, data, {
+      jobId: `outbox-${outboxId}-${suffix}`,
+      attempts: 1,
+      removeOnComplete: DEFAULT_JOB_OPTIONS.removeOnComplete,
+      removeOnFail: DEFAULT_JOB_OPTIONS.removeOnFail,
+      ...(delayMs > 0 ? { delay: delayMs } : {}),
+    });
+    return true;
+  } catch (err) {
+    if (isDuplicateJobError(err)) return true;
+    console.error(
+      '[queue] enqueue integration outbox failed:',
+      err instanceof Error ? err.message : err
+    );
     return false;
   }
 }

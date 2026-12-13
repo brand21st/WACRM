@@ -1,3 +1,4 @@
+import { startIntegrationOutboxRecovery } from '@/lib/integrations/outbox/recover'
 import { createQueueWorkers } from '@/lib/queue/create-workers'
 import { parseWorkerGroup, type QueueName } from '@/lib/queue/names'
 import { startWorkerHeartbeat } from '@/lib/queue/queue-health'
@@ -18,6 +19,10 @@ async function main() {
     group,
     workers.map((worker) => worker.name as QueueName),
   )
+  const stopOutboxRecovery =
+    group === 'all' || group === 'customer'
+      ? startIntegrationOutboxRecovery()
+      : () => undefined
 
   for (const worker of workers) {
     worker.on('failed', (job, err) => {
@@ -44,6 +49,7 @@ async function main() {
     if (shuttingDown) return
     shuttingDown = true
     console.info(`[worker] ${signal} — closing`)
+    stopOutboxRecovery()
     await heartbeat.stop()
     await Promise.all(workers.map((w) => w.close()))
     process.exit(0)

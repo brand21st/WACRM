@@ -14,6 +14,7 @@ export const QUEUE_NAMES = {
   aiSalesPatternEffectiveness: 'ai-sales-pattern-effectiveness',
   aiBehaviorOptimization: 'ai-behavior-optimization',
   whatsappHistoryImport: 'whatsapp-history-import',
+  integrationWebhookDeliver: 'integration-webhook-deliver',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -58,6 +59,7 @@ export const QUEUE_WORKER_GROUP: Record<
   [QUEUE_NAMES.aiSalesPatternEffectiveness]: 'learning',
   [QUEUE_NAMES.aiBehaviorOptimization]: 'learning',
   [QUEUE_NAMES.whatsappHistoryImport]: 'customer',
+  [QUEUE_NAMES.integrationWebhookDeliver]: 'customer',
 };
 
 export function parseWorkerGroup(value: string | undefined): WorkerGroup {
@@ -105,6 +107,7 @@ export const WORKER_CONCURRENCY = {
   aiSalesPatternEffectiveness: 2,
   aiBehaviorOptimization: 2,
   whatsappHistoryImport: 2,
+  integrationWebhookDeliver: 8,
 } as const;
 
 export const WORKER_LOCK_MS = {
@@ -121,4 +124,5 @@ export const WORKER_LOCK_MS = {
   aiSalesPatternEffectiveness: 180_000,
   aiBehaviorOptimization: 180_000,
   whatsappHistoryImport: 300_000,
+  integrationWebhookDeliver: 30_000,
 } as const;

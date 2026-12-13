@@ -42,8 +42,11 @@ import {
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { removeContactTag } from "@/lib/contacts/tag-write";
+import { acceptTalentRegistration } from "./accept-registration";
+import { canonicalTalentRegistration, executeHttpFetch, interpolateFlow } from "./http-fetch";
 import {
   type CollectInputNodeConfig,
+  type HttpFetchNodeConfig,
   type ConditionNodeConfig,
   type DispatchInboundInput,
   type DispatchInboundResult,
@@ -140,7 +143,8 @@ export function isAutoAdvancing(node_type: string): boolean {
     node_type === "send_message" ||
     node_type === "send_media" ||
     node_type === "condition" ||
-    node_type === "set_tag"
+    node_type === "set_tag" ||
+    node_type === "http_fetch"
   );
 }
 
@@ -738,6 +742,82 @@ async function advanceFromNodeKey(
       });
       continue;
     }
+    if (node.node_type === "http_fetch") {
+      const cfg = node.config as unknown as HttpFetchNodeConfig;
+      try {
+        const phone = await contactPhone(db, run.contact_id);
+        if (cfg.mode === "talent_registration") {
+          const codes = String(run.vars.challenge_codes ?? "")
+            .split(",")
+            .map((c) => c.trim())
+            .filter(Boolean);
+          const occurredAt = new Date().toISOString();
+          const data = JSON.parse(
+            canonicalTalentRegistration({
+              providerEventId: `${run.id}`,
+              campaignCode: cfg.campaign_code ?? "",
+              participantName: String(run.vars.name ?? ""),
+              whatsappNumber: phone,
+              challengeCodes: codes,
+              consentAt: occurredAt,
+            }),
+          ) as unknown;
+          const accepted = await acceptTalentRegistration(db, {
+            accountId: run.account_id,
+            flowRunId: run.id,
+            nodeKey: node.node_key,
+            idempotencyKey: `flow.submitted:${run.id}:${node.node_key}`,
+            occurredAt,
+            data,
+          });
+          if (cfg.save_as) {
+            const newVars = {
+              ...run.vars,
+              [cfg.save_as]: {
+                accepted: true,
+                delivery: "queued",
+                submission_id: accepted.submissionId,
+                event_ids: accepted.outboxIds,
+              },
+            };
+            await db.from("flow_runs").update({ vars: newVars }).eq("id", run.id);
+            run.vars = newVars;
+          }
+          await logEvent(db, run.id, "node_entered", node.node_key, {
+            outbox_status: "queued",
+            submission_id: accepted.submissionId,
+          });
+        } else {
+          const url = cfg.url ? interpolateFlow(cfg.url, run.vars, phone) : "";
+          const body = cfg.body_template
+            ? interpolateFlow(cfg.body_template, run.vars, phone)
+            : undefined;
+          const result = await executeHttpFetch({
+            url,
+            method: cfg.method ?? "POST",
+            body,
+          });
+          if (cfg.save_as) {
+            const newVars = { ...run.vars, [cfg.save_as]: result.json ?? { status: result.status } };
+            await db.from("flow_runs").update({ vars: newVars }).eq("id", run.id);
+            run.vars = newVars;
+          }
+          if (!result.ok) throw new Error(`http_fetch_${result.status}`);
+          await logEvent(db, run.id, "node_entered", node.node_key, {
+            http_status: result.status,
+          });
+        }
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "http_fetch_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+        await endRun(db, run.id, "failed", "http_fetch_failed");
+        return { outcome: "completed" };
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
     if (node.node_type === "set_tag") {
       const cfg = node.config as unknown as SetTagNodeConfig;
       try {
@@ -999,6 +1079,18 @@ async function handleReplyForActiveRun(
     }
   }
 
+  if (matched && message.kind === "interactive_reply") {
+    const capture = currentNode.config as { append_var?: string };
+    if (capture.append_var && message.reply_id) {
+      const prev = String(run.vars[capture.append_var] ?? "");
+      const parts = prev ? prev.split(",").filter(Boolean) : [];
+      if (!parts.includes(message.reply_id)) parts.push(message.reply_id);
+      const newVars = { ...run.vars, [capture.append_var]: parts.join(",") };
+      const { error } = await db.from("flow_runs").update({ vars: newVars }).eq("id", run.id);
+      if (!error) run.vars = newVars;
+    }
+  }
+
   if (matched) {
     // Reset reprompt count on a successful match. Skip the write when
     // already 0 — the collect_input capture branch above already
@@ -1152,4 +1244,11 @@ async function startNewRun(
     flow_run_id: run.id,
     outcome: outcome.outcome === "advanced" ? "started" : outcome.outcome,
   };
+}
+
+async function contactPhone(db: AdminClient, contactId: string | null): Promise<string> {
+  if (!contactId) return "";
+  const { data } = await db.from("contacts").select("phone").eq("id", contactId).maybeSingle();
+  const phone = (data as { phone?: string } | null)?.phone ?? "";
+  return phone.replace(/\D/g, "");
 }

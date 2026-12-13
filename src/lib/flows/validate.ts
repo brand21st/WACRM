@@ -701,6 +701,52 @@ function validateNode(
       break;
     }
 
+    case "http_fetch": {
+      const cfg = node.config as {
+        mode?: string;
+        next_node_key?: string;
+        url?: string;
+        campaign_code?: string;
+      };
+      if (cfg.mode !== "request" && cfg.mode !== "talent_registration") {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "mode",
+          message: "http_fetch needs mode request or talent_registration.",
+        });
+      }
+      if (!cfg.next_node_key || !knownKeys.has(cfg.next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: "http_fetch must point at an existing next node.",
+        });
+      }
+      if (cfg.mode === "request" && !cfg.url) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "url",
+          message: "http_fetch request mode needs a URL.",
+        });
+      }
+      if (cfg.mode === "talent_registration" && !cfg.campaign_code) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "campaign_code",
+          message: "Talent registration needs a campaign code.",
+        });
+      }
+      break;
+    }
+
     case "handoff":
     case "end":
       // Terminal nodes have no outgoing edges; nothing to validate
@@ -751,7 +797,8 @@ function outgoingEdges(node: NodeInput): string[] {
     case "send_message":
     case "send_media":
     case "collect_input":
-    case "set_tag": {
+    case "set_tag":
+    case "http_fetch": {
       const cfg = node.config as { next_node_key?: string };
       return cfg.next_node_key ? [cfg.next_node_key] : [];
     }

@@ -4,6 +4,8 @@ import { dispatchInboundFanout } from '@/lib/inbox/inbound-fanout'
 import { resolveConversationByChannelUser } from '@/lib/meta/resolve-conversation'
 import { getUserProfile } from '@/lib/meta/graph'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { publishIntegrationEvent } from '@/lib/integrations/outbox/publish'
+import { messageStatusEvent } from '@/lib/integrations/outbox/status'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import { resolveAuditUserId } from '@/lib/api/v1/contacts'
 import type { ChannelType } from '@/types'
@@ -399,6 +401,20 @@ async function markStatuses(
         message_id: mid,
         status,
       })
+      const lifecycle = messageStatusEvent(status)
+      if (lifecycle) {
+        await publishIntegrationEvent(db, {
+          accountId,
+          eventType: lifecycle,
+          idempotencyKey: `${lifecycle}:${mid}`,
+          data: {
+            conversation_id: data.conversation_id,
+            message_id: data.id,
+            whatsapp_message_id: mid,
+            status,
+          },
+        })
+      }
     }
   }
 }

@@ -17,6 +17,7 @@ import type { PostBusTestResultCode } from '@/lib/postbus/types'
 import { SettingsPanelHead } from '@/components/settings/settings-panel-head'
 
 import { IntegrationCard } from './integration-card'
+import { EngageConfigDialog } from './engage-config-dialog'
 import { PostBusConfigDialog } from './postbus-config-dialog'
 
 export function IntegrationsPanel() {
@@ -45,6 +46,7 @@ export function IntegrationsPanel() {
   )
   const [testingId, setTestingId] = useState<IntegrationId | null>(null)
   const [postbusOpen, setPostbusOpen] = useState(false)
+  const [engageOpen, setEngageOpen] = useState(false)
   const handledReturn = useRef(false)
 
   const loadStatus = useCallback(async (id: IntegrationId, statusUrl: string) => {
@@ -111,7 +113,8 @@ export function IntegrationsPanel() {
   const connect = async (id: IntegrationId, connectUrl: string) => {
     const def = INTEGRATIONS.find((item) => item.id === id)
     if (def?.kind === 'manual') {
-      setPostbusOpen(true)
+      if (id === 'engage-os') setEngageOpen(true)
+      else setPostbusOpen(true)
       return
     }
     setConnectingId(id)
@@ -208,7 +211,11 @@ export function IntegrationsPanel() {
             onConnect={() => void connect(def.id, def.connectUrl)}
             onDisconnect={() => void disconnect(def.id, def.disconnectUrl)}
             onConfigure={
-              def.kind === 'manual' ? () => setPostbusOpen(true) : undefined
+              def.id === 'postbus'
+                ? () => setPostbusOpen(true)
+                : def.id === 'engage-os'
+                  ? () => setEngageOpen(true)
+                  : undefined
             }
             onTest={def.id === 'postbus' ? () => void testPostbus() : undefined}
           />
@@ -220,6 +227,14 @@ export function IntegrationsPanel() {
         canEdit={canEditSettings}
         onSaved={() => {
           const def = INTEGRATIONS.find((item) => item.id === 'postbus')
+          if (def) void loadStatus(def.id, def.statusUrl)
+        }}
+      />
+      <EngageConfigDialog
+        open={engageOpen}
+        onOpenChange={setEngageOpen}
+        onSaved={() => {
+          const def = INTEGRATIONS.find((item) => item.id === 'engage-os')
           if (def) void loadStatus(def.id, def.statusUrl)
         }}
       />

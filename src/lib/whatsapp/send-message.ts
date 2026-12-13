@@ -19,6 +19,7 @@
 // without duplicating ~250 lines of Meta plumbing.
 // ============================================================
 
+import { publishIntegrationEvent } from '@/lib/integrations/outbox/publish';
 import { MessagingAccountAmbiguousError } from '@/lib/whatsapp/send-routing';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -664,6 +665,20 @@ export async function sendMessageToConversation(
       `Message sent to Meta but failed to save to DB: ${msgError.message}`,
       500
     );
+  }
+
+  if (waMessageId) {
+    await publishIntegrationEvent(db, {
+      accountId,
+      eventType: 'message.sent',
+      idempotencyKey: `message.sent:${waMessageId}`,
+      data: {
+        conversation_id: conversationId,
+        message_id: messageRecord.id,
+        whatsapp_message_id: waMessageId,
+        status: 'sent',
+      },
+    });
   }
 
   const lastMessageText =

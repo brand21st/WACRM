@@ -74,6 +74,10 @@ export interface KnowledgeScrapeJob {
   accountId: string;
 }
 
+export interface IntegrationWebhookDeliverJob {
+  outboxId: string;
+}
+
 /** One captured WhatsApp Business app history webhook to import. */
 export interface WhatsAppHistoryImportJob {
   accountId: string;

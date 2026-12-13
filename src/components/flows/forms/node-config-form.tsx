@@ -195,6 +195,17 @@ export function NodeConfigForm({
         />
       );
 
+    case "http_fetch":
+      return (
+        <HttpFetchForm
+          cfg={cfg as HttpFetchCfg}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
     case "handoff":
       return (
         <TextRow
@@ -825,6 +836,146 @@ function SetTagForm({
           )}
         </div>
       </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("thenAdvanceTo")}
+      />
+    </>
+  );
+}
+
+// ============================================================
+// http_fetch
+// ============================================================
+
+interface HttpFetchCfg {
+  mode?: "request" | "talent_registration";
+  next_node_key?: string;
+  save_as?: string;
+  method?: "GET" | "POST";
+  url?: string;
+  body_template?: string;
+  campaign_code?: string;
+}
+
+function HttpFetchForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: HttpFetchCfg;
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  const mode = cfg.mode ?? "request";
+
+  return (
+    <>
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">
+          {t("httpModeLabel")}
+        </label>
+        <Select
+          value={mode}
+          onValueChange={(v) =>
+            onUpdateConfig({ mode: v as HttpFetchCfg["mode"] })
+          }
+        >
+          <SelectTrigger className="bg-muted">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="request">{t("httpModeRequest")}</SelectItem>
+            <SelectItem value="talent_registration">
+              {t("httpModeTalent")}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {mode === "talent_registration" ? (
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("campaignCodeLabel")}
+          </label>
+          <Input
+            value={cfg.campaign_code ?? ""}
+            onChange={(e) => onUpdateConfig({ campaign_code: e.target.value })}
+            placeholder={t("campaignCodePlaceholder")}
+            className="bg-muted font-mono text-xs"
+          />
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-[7rem_1fr]">
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">
+                {t("httpMethodLabel")}
+              </label>
+              <Select
+                value={cfg.method ?? "GET"}
+                onValueChange={(v) =>
+                  onUpdateConfig({ method: v as HttpFetchCfg["method"] })
+                }
+              >
+                <SelectTrigger className="bg-muted">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="GET">GET</SelectItem>
+                  <SelectItem value="POST">POST</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">
+                {t("httpUrlLabel")}
+              </label>
+              <Input
+                value={cfg.url ?? ""}
+                onChange={(e) => onUpdateConfig({ url: e.target.value })}
+                placeholder={t("httpUrlPlaceholder")}
+                className="bg-muted font-mono text-xs"
+              />
+            </div>
+          </div>
+          {(cfg.method ?? "GET") === "POST" && (
+            <TextRow
+              label={t("httpBodyLabel")}
+              value={cfg.body_template ?? ""}
+              onChange={(v) => onUpdateConfig({ body_template: v })}
+              rows={4}
+            />
+          )}
+        </>
+      )}
+
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">
+          {t("httpSaveAsLabel")}
+        </label>
+        <Input
+          value={cfg.save_as ?? ""}
+          onChange={(e) =>
+            onUpdateConfig({
+              save_as: e.target.value.replace(/[^a-zA-Z0-9_]/g, ""),
+            })
+          }
+          placeholder={t("httpSaveAsPlaceholder")}
+          className="bg-muted font-mono text-xs"
+        />
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          {t("httpSaveAsHelp")}
+        </p>
+      </div>
+
       <NextNodeRow
         value={cfg.next_node_key ?? ""}
         allNodes={allNodes}

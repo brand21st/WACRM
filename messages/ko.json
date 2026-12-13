@@ -1846,7 +1846,19 @@
         "filenamePlaceholder": "invoice.pdf",
         "advanceAfterSending": "전송 후 다음 진행",
         "pickNextNode": "다음 노드를 선택하세요…",
-        "none": "— 없음 —"
+        "none": "— 없음 —",
+        "httpModeLabel": "요청 유형",
+        "httpModeRequest": "사용자 지정 HTTP 요청",
+        "httpModeTalent": "Engage OS 탤런트 등록",
+        "campaignCodeLabel": "캠페인 / 프로그램 코드",
+        "campaignCodePlaceholder": "예: BF2027",
+        "httpMethodLabel": "메서드",
+        "httpUrlLabel": "URL",
+        "httpUrlPlaceholder": "https://api.example.com/endpoint",
+        "httpBodyLabel": "JSON 본문 템플릿 ({{vars.*}} 지원)",
+        "httpSaveAsLabel": "응답 저장 키 (선택)",
+        "httpSaveAsPlaceholder": "예: response, engage",
+        "httpSaveAsHelp": "이후 노드에서 사용할 수 있도록 flow_runs.vars에 저장됩니다."
       },
       "categories": {
         "messaging": "메시징",
@@ -1886,6 +1898,10 @@
           "label": "연락처 태그 지정",
           "blurb": "연락처 태그를 추가하거나 제거합니다"
         },
+        "http_fetch": {
+          "label": "HTTP 요청",
+          "blurb": "API 또는 Engage OS 등록을 호출합니다"
+        },
         "handoff": {
           "label": "상담원에게 인계",
           "blurb": "대화를 사람에게 넘깁니다"
@@ -1924,7 +1940,9 @@
       "modeAdd": "추가",
       "modeRemove": "제거",
       "tagPicked": "{tag} 태그 {mode}…",
-      "tagNone": "태그 {mode} (선택된 태그 없음)"
+      "tagNone": "태그 {mode} (선택된 태그 없음)",
+      "httpTalent": "탤런트 등록",
+      "httpRequest": "HTTP 요청"
     }
   },
   "Agents": {
@@ -2679,6 +2697,10 @@
         "postbus": {
           "name": "PostBus",
           "description": "PostBus를 Vachat에 연결하여 PostBus 고객에게 자동 WhatsApp 알림을 보냅니다."
+        },
+        "engageOs": {
+          "name": "Engage OS",
+          "description": "WhatsApp Flow 참가 신청을 Engage OS로 전달합니다."
         }
       },
       "postbus": {

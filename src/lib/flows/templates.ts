@@ -38,6 +38,7 @@ export type FlowTemplateNodeType =
   | "collect_input"
   | "condition"
   | "set_tag"
+  | "http_fetch"
   | "handoff"
   | "end";
 
@@ -289,10 +290,110 @@ const LEAD_CAPTURE: FlowTemplate = {
 // Registry
 // ============================================================
 
+const CHALLENGE_ROWS = [
+  ["DANCE", "Dance"],
+  ["SING", "Singing"],
+  ["CONTENT", "Content"],
+  ["VLOG", "Vlogging"],
+  ["PHOTO", "Photography"],
+  ["ACT", "Acting"],
+  ["DRAW", "Drawing"],
+  ["STORY", "Story writing"],
+  ["POETRY", "Poetry"],
+] as const;
+
+const TALENT_REGISTRATION: FlowTemplate = {
+  slug: "talent_registration",
+  name: "Talent challenge registration",
+  description:
+    "Register Now inside WhatsApp. Collects a name and one or more challenge codes, then posts them to Engage OS. The phone number comes from the chat, not from the participant.",
+  icon: "UserPlus",
+  trigger_type: "keyword",
+  trigger_config: { keywords: ["register", "challenge"], match_type: "contains" },
+  entry_node_id: "start",
+  nodes: [
+    { node_key: "start", node_type: "start", config: { next_node_key: "greet" } },
+    {
+      node_key: "greet",
+      node_type: "send_buttons",
+      config: {
+        text: "Welcome to the festival challenges. Register here on WhatsApp.",
+        buttons: [
+          { reply_id: "register_now", title: "Register Now", next_node_key: "ask_name" },
+          { reply_id: "not_now", title: "Not now", next_node_key: "end_no" },
+        ],
+      },
+    },
+    {
+      node_key: "ask_name",
+      node_type: "collect_input",
+      config: {
+        prompt_text: "What name should we put on your registration?",
+        var_key: "name",
+        next_node_key: "pick",
+      },
+    },
+    {
+      node_key: "pick",
+      node_type: "send_list",
+      config: {
+        text: "Choose a challenge. You can add another after this.",
+        button_label: "Challenges",
+        append_var: "challenge_codes",
+        sections: [
+          {
+            title: "Challenges",
+            rows: CHALLENGE_ROWS.map(([id, title]) => ({
+              reply_id: id,
+              title,
+              next_node_key: "ask_more",
+            })),
+          },
+        ],
+      },
+    },
+    {
+      node_key: "ask_more",
+      node_type: "send_buttons",
+      config: {
+        text: "Add another challenge, or continue to the terms.",
+        buttons: [
+          { reply_id: "add", title: "Add another", next_node_key: "pick" },
+          { reply_id: "continue", title: "Continue", next_node_key: "terms" },
+        ],
+      },
+    },
+    {
+      node_key: "terms",
+      node_type: "send_buttons",
+      config: {
+        text: "I agree to the challenge rules and to receive WhatsApp messages about my registration.",
+        buttons: [
+          { reply_id: "agree", title: "I agree", next_node_key: "submit" },
+          { reply_id: "decline", title: "No thanks", next_node_key: "end_no" },
+        ],
+      },
+    },
+    {
+      node_key: "submit",
+      node_type: "http_fetch",
+      config: {
+        mode: "talent_registration",
+        campaign_code: "BF2027",
+        save_as: "engage",
+        next_node_key: "end_ok",
+      },
+    },
+    { node_key: "end_ok", node_type: "end", config: {} },
+    { node_key: "end_no", node_type: "end", config: {} },
+  ],
+};
+
 const TEMPLATES: Record<string, FlowTemplate> = {
   welcome_menu: WELCOME_MENU,
   faq_bot: FAQ_BOT,
   lead_capture: LEAD_CAPTURE,
+  talent_registration: TALENT_REGISTRATION,
 };
 
 export function getFlowTemplate(slug: string): FlowTemplate | null {

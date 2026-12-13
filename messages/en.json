@@ -1846,7 +1846,19 @@
         "filenamePlaceholder": "invoice.pdf",
         "advanceAfterSending": "After sending, advance to",
         "pickNextNode": "Pick a next node…",
-        "none": "— None —"
+        "none": "— None —",
+        "httpModeLabel": "Request type",
+        "httpModeRequest": "Custom HTTP request",
+        "httpModeTalent": "Engage OS talent registration",
+        "campaignCodeLabel": "Campaign / program code",
+        "campaignCodePlaceholder": "e.g. BF2027",
+        "httpMethodLabel": "Method",
+        "httpUrlLabel": "URL",
+        "httpUrlPlaceholder": "https://api.example.com/endpoint",
+        "httpBodyLabel": "JSON body template (supports {{vars.*}})",
+        "httpSaveAsLabel": "Save response as (optional)",
+        "httpSaveAsPlaceholder": "e.g. response, engage",
+        "httpSaveAsHelp": "Stored under flow_runs.vars for later nodes."
       },
       "categories": {
         "messaging": "Messaging",
@@ -1886,6 +1898,10 @@
           "label": "Tag contact",
           "blurb": "Adds or removes a contact tag"
         },
+        "http_fetch": {
+          "label": "HTTP request",
+          "blurb": "Calls an API or Engage OS registration"
+        },
         "handoff": {
           "label": "Handoff to agent",
           "blurb": "Hands the conversation to a human"
@@ -1924,7 +1940,9 @@
       "modeAdd": "Add",
       "modeRemove": "Remove",
       "tagPicked": "{mode} tag {tag}…",
-      "tagNone": "{mode} tag (none picked)"
+      "tagNone": "{mode} tag (none picked)",
+      "httpTalent": "Talent registration",
+      "httpRequest": "HTTP request"
     }
   },
   "Agents": {
@@ -2679,6 +2697,10 @@
         "postbus": {
           "name": "PostBus",
           "description": "Connect PostBus with Vachat to enable automated WhatsApp notifications for PostBus customers."
+        },
+        "engageOs": {
+          "name": "Engage OS",
+          "description": "Forward talent-challenge registrations from a WhatsApp Flow to Engage OS."
         }
       },
       "postbus": {

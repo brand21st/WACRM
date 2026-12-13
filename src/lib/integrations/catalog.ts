@@ -1,4 +1,4 @@
-import { Sheet, Truck, type LucideIcon } from 'lucide-react'
+import { Sheet, Ticket, Truck, type LucideIcon } from 'lucide-react'
 
 import type { IntegrationId } from './types'
 
@@ -44,6 +44,17 @@ export const INTEGRATIONS: readonly IntegrationDefinition[] = [
     statusUrl: '/api/postbus/config',
     connectUrl: '/api/postbus/config',
     disconnectUrl: '/api/postbus/config',
+    oauthReturnParam: null,
+  },
+  {
+    id: 'engage-os',
+    i18nKey: 'engageOs',
+    icon: Ticket,
+    category: 'data',
+    kind: 'manual',
+    statusUrl: '/api/engage/config',
+    connectUrl: '/api/engage/config',
+    disconnectUrl: '/api/engage/config',
     oauthReturnParam: null,
   },
 ]

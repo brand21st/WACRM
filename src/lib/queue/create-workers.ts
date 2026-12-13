@@ -13,6 +13,8 @@ import { processAiRecommendationIntelligence } from '@/lib/queue/processors/ai-r
 import { processAiSalesPatternEffectiveness } from '@/lib/queue/processors/ai-sales-pattern-effectiveness';
 import { processAiBehaviorOptimization } from '@/lib/queue/processors/ai-behavior-optimization';
 import { processWhatsAppHistoryImport } from '@/lib/queue/processors/whatsapp-history-import';
+import { processIntegrationWebhookDeliver } from '@/lib/queue/processors/integration-webhook-deliver';
+import type { IntegrationWebhookDeliverJob } from '@/lib/queue/jobs';
 import {
   QUEUE_WORKER_GROUP,
   QUEUE_NAMES,
@@ -142,6 +144,13 @@ export function createQueueWorkers(
       connection,
       WORKER_CONCURRENCY.whatsappHistoryImport,
       WORKER_LOCK_MS.whatsappHistoryImport
+    ),
+    defineWorker<IntegrationWebhookDeliverJob>(
+      QUEUE_NAMES.integrationWebhookDeliver,
+      processIntegrationWebhookDeliver,
+      connection,
+      WORKER_CONCURRENCY.integrationWebhookDeliver,
+      WORKER_LOCK_MS.integrationWebhookDeliver
     ),
   ];
 

@@ -19,6 +19,7 @@
 import {
   Flag,
   GitFork,
+  Globe,
   Inbox,
   ListChecks,
   ListPlus,
@@ -49,6 +50,7 @@ export type NodeType =
   | 'collect_input'
   | 'condition'
   | 'set_tag'
+  | 'http_fetch'
   | 'handoff'
   | 'end';
 
@@ -152,6 +154,13 @@ export const NODE_META: Record<
     blurb: 'Adds or removes a contact tag',
     category: 'logic',
   },
+  http_fetch: {
+    label: 'HTTP request',
+    icon: Globe,
+    color: 'text-orange-400',
+    blurb: 'Calls an API or Engage OS registration',
+    category: 'logic',
+  },
   handoff: {
     label: 'Handoff to agent',
     icon: UserPlus,
@@ -205,6 +214,7 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   collect_input: { l: 0.65, c: 0.1, h: 185 }, // teal — capture
   condition: { l: 0.72, c: 0.15, h: 65 }, // amber — a fork in the road
   set_tag: { l: 0.65, c: 0.15, h: 350 }, // pink
+  http_fetch: { l: 0.68, c: 0.14, h: 45 }, // orange — outbound call
   handoff: { l: 0.65, c: 0.17, h: 16 }, // rose — hands off
   end: { l: 0.55, c: 0.01, h: 260 }, // neutral grey — terminal
 };
@@ -221,7 +231,9 @@ export interface NodeColors {
 }
 
 export function nodeColors(type: NodeType): NodeColors {
-  const t = NODE_HUE[type];
+  // Fall back to end's neutral grey if a persisted node_type is
+  // missing from NODE_HUE — better a muted card than a blank canvas.
+  const t = NODE_HUE[type] ?? NODE_HUE.end;
   const solid = `oklch(${t.l} ${t.c} ${t.h})`;
   return {
     solid,
@@ -419,6 +431,25 @@ export function summarizeNode(
       return tagId
         ? t ? t('tagPicked', { mode, tag: tagId.slice(0, 8) }) : `${mode} tag ${tagId.slice(0, 8)}…`
         : t ? t('tagNone', { mode }) : `${mode} tag (none picked)`;
+    }
+    case 'http_fetch': {
+      const mode =
+        cfg.mode === 'talent_registration'
+          ? t
+            ? t('httpTalent')
+            : 'Talent registration'
+          : t
+            ? t('httpRequest')
+            : 'HTTP request';
+      if (cfg.mode === 'talent_registration') {
+        const code =
+          typeof cfg.campaign_code === 'string' ? cfg.campaign_code : '';
+        return code ? `${mode}: ${truncate(code, 24)}` : mode;
+      }
+      const method =
+        typeof cfg.method === 'string' ? cfg.method.toUpperCase() : 'GET';
+      const url = typeof cfg.url === 'string' ? cfg.url : '';
+      return url ? `${method} ${truncate(url, 40)}` : mode;
     }
     case 'handoff': {
       const note = typeof cfg.note === 'string' ? cfg.note : '';
